@@ -60,7 +60,7 @@ export function Message(props: { m: ThreadMessage; companyName: string }) {
       {!ours && (m.htmlUrl || quoted) && (
         <footer class="msg-actions">
           {quoted && !formatted && (
-            <Button size="sm" variant="quiet" icon={showQuoted ? 'chevron-down' : 'more'} onClick={() => setShowQuoted(!showQuoted)} aria-expanded={showQuoted}>
+            <Button size="sm" variant="quiet" icon={showQuoted ? 'chevron-down' : 'chevron-right'} onClick={() => setShowQuoted(!showQuoted)} aria-expanded={showQuoted}>
               {showQuoted ? 'Hide earlier messages' : 'Show earlier messages'}
             </Button>
           )}

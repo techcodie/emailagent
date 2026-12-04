@@ -35,6 +35,9 @@ export default function Page(props: { params: Record<string, string> }) {
   const [focusKey, setFocusKey] = useState(0);
   const searchRef = useRef(search);
   searchRef.current = search;
+  const openRef = useRef<{ id: number; lastMessageAt: string } | null>(null);
+  openRef.current = detail ? { id: detail.thread.id, lastMessageAt: detail.thread.lastMessageAt } : null;
+  const reloadOpen = useRef<(id: number) => void>(() => undefined);
 
   const loadList = useCallback(async () => {
     try {
@@ -42,6 +45,10 @@ export default function Page(props: { params: Record<string, string> }) {
       const next = await api('GET /api/inbox', { query: { filter, ...(q ? { q } : {}) } });
       setPage(next);
       setItems(next.items);
+      // A new message in the open conversation shows up without reopening it.
+      const open = openRef.current;
+      const fresh = open ? next.items.find((t) => t.id === open.id) : undefined;
+      if (open && fresh && fresh.lastMessageAt !== open.lastMessageAt) reloadOpen.current(open.id);
     } catch {
       // The list keeps what it showed; the next poll tries again.
     } finally {
@@ -65,6 +72,8 @@ export default function Page(props: { params: Record<string, string> }) {
       setDetailError(errorMessage(err) || 'This conversation could not be opened.');
     }
   }, []);
+
+  reloadOpen.current = (id: number) => void loadThread(id);
 
   useEffect(() => {
     if (threadId === null) {
