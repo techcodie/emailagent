@@ -10,6 +10,53 @@ In the examples, `example.com` is your domain:
 
 Work through the steps in order. Ask for SES production access (step 3) on day one, because AWS can take a few days to answer.
 
+## The server the easy way: Docker on a small VPS
+
+This is the quickest way to put the app on the internet with https. It replaces step 4 below (PM2 and nginx); the other steps stay the same. A small server is enough: 1 CPU, 1 GB of memory and 20 GB of disk, with Ubuntu 24.04.
+
+1. **Point your domain at the server.** At your domain registrar, add a DNS record: type `A`, name `outreach` (for `outreach.example.com`), value the server's IP address. Wait until `ping outreach.example.com` shows that address. It can take a few minutes, sometimes an hour.
+2. **Install Docker** on the server, as the Docker website explains for Ubuntu ("Install Docker Engine"). Open ports 80 and 443 in the server's firewall.
+3. **Copy the app** to the server (for example with `git clone`), then in its folder start it with your domain:
+
+   ```sh
+   DOMAIN=outreach.example.com docker compose up -d
+   ```
+
+   The first start builds the app, which takes a few minutes. Caddy then gets the https certificate for your domain by itself and renews it.
+4. **Find the setup code:**
+
+   ```sh
+   docker compose logs app
+   ```
+
+   Look for the line `Setup code (only needed from another computer): XXXX-XXXX`. Open `https://outreach.example.com`, type the code when asked, and follow the setup. The code works once, until the owner account exists.
+5. **Forgot the owner password?** On the server:
+
+   ```sh
+   docker compose exec app node dist/cli.js reset-password --email you@your-company.com
+   ```
+
+   It prints a new password. Sign in and change it in Account.
+
+Everything the app keeps (the database, its secret key and emails saved as files) is in one Docker volume, `data`. The app container has no port of its own on the internet: only Caddy talks to it.
+
+**Backups.** Copy the volume to a file once a day, and keep the copies somewhere else as well (another server, or cloud storage):
+
+```sh
+docker compose exec app node -e "const D=require('better-sqlite3');new D('/data/outreach.db',{readonly:true}).backup('/data/backup.db').then(()=>console.log('ok'))"
+docker compose cp app:/data/backup.db ./outreach-$(date +%F).db
+```
+
+The backup is made while the app runs, so it is always consistent. To restore, stop the app (`docker compose stop app`), copy the file back with `docker compose cp ./outreach-YYYY-MM-DD.db app:/data/outreach.db`, and start it again. Keep the secret key too (`docker compose cp app:/data/token-secret ./token-secret`): saved passwords and keys in the database can only be read with it.
+
+**Updating.** Get the new version (for example `git pull`), then:
+
+```sh
+DOMAIN=outreach.example.com docker compose up -d --build
+```
+
+The data volume stays as it is. The database upgrades itself when the new version starts.
+
 ## 1. The sending domain
 
 - **Use a subdomain** for these emails, such as `mail.example.com`, so that their reputation stays apart from your everyday mail. In `.env`:

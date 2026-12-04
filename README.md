@@ -4,6 +4,42 @@ A small, self-hosted agent for one company's feature emails. Once a week it draf
 
 It runs on one small server with Node 22 and SQLite. It sends through Amazon SES (or any SMTP service), and Claude writes the drafts through the Anthropic API. Two settings switch both off, so you can try it on a laptop without AI and without sending real email.
 
+## Start in three steps
+
+You need Node 22.12 or later. Nothing to edit first.
+
+```sh
+npm install
+npm start
+```
+
+Then open the address it prints, usually <http://localhost:8787>. The first screen sets up your company in a few minutes: your account, your website, your email account, Claude, who approves and when to send. You can skip any step and come back later. To look around first, choose **Look around with demo data**: an invented costume company with emails, replies and numbers, and nothing is really sent. **Remove demo data** clears it again.
+
+`npm start` builds the server and the app the first time. It keeps everything in the `data` folder: the database, a secret key it makes for itself, and emails saved as files while you try it out.
+
+From another computer the app asks for a one-time setup code. It is printed when the server starts, and kept in `data/setup-code.txt`.
+
+### What you see in the app
+
+- **Home**: this week's email from start to finish (feature picked, draft written, waiting for your OK, scheduled, sending, done) with one big button for the next step; your numbers for this email and the last 30 days; everything that happened, newest first; and the health of sending, with the "Stop all sending" switch.
+- **Inbox**: replies to your emails, each labelled (interested, question, wants a call, ...) with a suggested answer you can edit. Nothing is sent until you press Send.
+- **Emails**: every weekly email. Open one to read it as it looks on a computer and a phone, see the facts it uses with their quotes, and approve it. Your OK covers exactly the version you read.
+- **Contacts**, **Features** and **Settings**, and **Connect to Claude** to use the app from Claude.
+- The bell shows what is new. Installed on a phone (Add to Home Screen), the app can also send notifications.
+
+### On a server with Docker
+
+On a small server with Docker, point your domain at it, then:
+
+```sh
+DOMAIN=outreach.example.com docker compose up -d
+docker compose logs app    # shows the one-time setup code
+```
+
+Caddy gets the https certificate by itself. Everything lives in one Docker volume. See [docs/SETUP.md](docs/SETUP.md) for the steps, backups and updating.
+
+The rest of this page describes the command line, which still works on its own. Settings in a `.env` file or the server's environment always win over settings made in the app.
+
 ## What it does
 
 1. **Picks a feature.** Every Monday at 10:00 (in `TIMEZONE`, Asia/Kolkata by default), the scheduler inside `outreach serve` picks one live feature with an approved image from `config/features.yaml`, and one audience segment. Segments take turns, and a feature does not go to the same segment again within 8 weeks.
