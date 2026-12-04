@@ -13,7 +13,8 @@ export function IframePreview(props: {
   fixedSize?: 'desktop' | 'phone';
   height?: number;
 }) {
-  const [size, setSize] = useState<'desktop' | 'phone'>(props.fixedSize ?? 'desktop');
+  // On a phone the desktop view would only be squeezed, so the phone view comes first there.
+  const [size, setSize] = useState<'desktop' | 'phone'>(props.fixedSize ?? (narrowScreen() ? 'phone' : 'desktop'));
   return (
     <div class={`preview ${size === 'phone' ? 'preview-phone' : ''}`}>
       {!props.fixedSize && (
@@ -40,4 +41,8 @@ export function IframePreview(props: {
       </div>
     </div>
   );
+}
+
+function narrowScreen(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 599px)').matches;
 }

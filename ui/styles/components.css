@@ -277,7 +277,7 @@ a.timeline-title:hover { color: var(--brand-strong); }
 @media (max-width: 899px) { .toasts { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s3)); } }
 
 /* ---------- Notification bell ---------- */
-.bell-count { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--problem); color: #fff; font-size: 11px; font-weight: var(--w-bold); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+.bell-count { position: absolute; top: 0; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--problem); color: #fff; font-size: 11px; font-weight: var(--w-bold); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
 .bell-panel { right: 0; top: calc(100% + 8px); width: 400px; max-height: min(560px, 75vh); display: flex; flex-direction: column; }
 .bell-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
 .bell-list { overflow-y: auto; padding: var(--s4) var(--s4) 0; }
