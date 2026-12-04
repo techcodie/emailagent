@@ -51,3 +51,15 @@ export function withUtm(value: string, utm: Utm): string {
   if (utm.content) url.searchParams.set('utm_content', utm.content);
   return url.toString();
 }
+
+const SNS_TOPIC_ARN_RE = /^arn:(aws|aws-cn|aws-us-gov):sns:([a-z]{2}(?:-[a-z]+)+-\d+):\d{12}:[A-Za-z0-9_-]{1,256}$/;
+
+/**
+ * The one host that signs and confirms the messages of an SNS topic: SNS in the topic's own region
+ * (sns.<region>.amazonaws.com, or .amazonaws.com.cn for China). Null when it is not an SNS topic ARN.
+ */
+export function snsHostOf(topicArn: string): string | null {
+  const m = SNS_TOPIC_ARN_RE.exec(topicArn);
+  if (!m) return null;
+  return `sns.${m[2] ?? ''}.amazonaws.com${m[1] === 'aws-cn' ? '.cn' : ''}`;
+}

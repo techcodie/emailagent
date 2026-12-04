@@ -1,5 +1,11 @@
+import { chmodSync, mkdtempSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, addressOf, loadConfig } from '../src/config.js';
+import { Store } from '../src/db/store.js';
+import { loadFeatures, pickNext } from '../src/features.js';
+import { cancelCampaign } from '../src/pipeline/run.js';
 import type { NewCampaign } from '../src/types.js';
 import { contentHash, emailHash, signToken, verifyToken } from '../src/util/crypto.js';
 import { localDay, nextCronRun } from '../src/util/time.js';
@@ -41,7 +47,7 @@ describe('config', () => {
   });
 
   it('names every missing or bad variable without echoing values', () => {
-    const env = testEnv({ TOKEN_SECRET: 'short-secret-value', APPROVER_EMAILS: '', MAIL_TRANSPORT: 'smtp', SITE_URL: 'http://plain.example.com' });
+    const env = testEnv({ TOKEN_SECRET: 'short-secret-value', APPROVER_EMAILS: '', MAIL_TRANSPORT: 'smtp', SITE_URL: 'http://plain.example.com', SES_SNS_TOPIC_ARN: 'arn:aws:sns:s3:1:ses-events' });
     let error: unknown;
     try {
       loadConfig(env);
@@ -54,7 +60,47 @@ describe('config', () => {
     expect(message).toContain('APPROVER_EMAILS needs at least one address');
     expect(message).toContain('SMTP_URL is required when MAIL_TRANSPORT=smtp');
     expect(message).toContain('SITE_URL must use https');
+    expect(message).toContain('SES_SNS_TOPIC_ARN must be an SNS topic ARN');
     expect(message).not.toContain('short-secret-value');
+    expect(message).not.toContain('arn:aws:sns:s3');
+  });
+
+  it('refuses real sending while the links in emails would point at an address readers cannot open', () => {
+    const smtp = { MAIL_TRANSPORT: 'smtp', SMTP_URL: 'smtp://user:pass@mail.example.com:587' };
+    const problemWith = (publicBase: string | undefined): string | null => {
+      const env = testEnv(smtp);
+      if (publicBase === undefined) delete env.PUBLIC_BASE_URL;
+      else env.PUBLIC_BASE_URL = publicBase;
+      try {
+        loadConfig(env);
+        return null;
+      } catch (e) {
+        expect(e).toBeInstanceOf(ConfigError);
+        return (e as ConfigError).message;
+      }
+    };
+    expect(problemWith(undefined)).toContain('PUBLIC_BASE_URL must be the public https address');
+    expect(problemWith(undefined)).toContain('it is not set');
+    expect(problemWith('http://agent.example.com')).toContain('it must start with https://');
+    expect(problemWith('https://localhost:8787')).toContain('localhost is a local name');
+    expect(problemWith('https://outreach')).toContain('outreach is a local name');
+    expect(problemWith('https://agent.local')).toContain('agent.local is a local name');
+    expect(problemWith('https://10.0.0.5')).toContain('10.0.0.5 is a private address');
+    expect(problemWith('https://[::1]:8787')).toContain('::1 is a private address');
+    expect(problemWith('https://agent.example.com')).toBeNull();
+    expect(problemWith('https://agent.example.com/outreach')).toBeNull();
+    // The file transport writes emails to disk, so a local address is fine while trying things out.
+    const local = testEnv();
+    delete local.PUBLIC_BASE_URL;
+    expect(loadConfig(local).web.publicBaseUrl).toBe('http://localhost:8787');
+  });
+
+  it('never lets the gap between two emails to the same person drop under a week', () => {
+    expect(() => testConfig({ MIN_DAYS_BETWEEN_EMAILS: '3' })).toThrow('MIN_DAYS_BETWEEN_EMAILS must be a whole number from 7 to 90');
+    expect(() => testConfig({ MIN_DAYS_BETWEEN_EMAILS: '0' })).toThrow(ConfigError);
+    expect(testConfig({ MIN_DAYS_BETWEEN_EMAILS: '7' }).rules.minDaysBetweenEmails).toBe(7);
+    expect(testConfig({ MIN_DAYS_BETWEEN_EMAILS: '14' }).rules.minDaysBetweenEmails).toBe(14);
+    expect(testConfig().rules.minDaysBetweenEmails).toBe(7);
   });
 
   it('reads the address out of a mailbox', () => {
@@ -117,6 +163,24 @@ describe('time and urls', () => {
 });
 
 describe('store', () => {
+  it('creates the database private to this user, and makes an older readable one private', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'emailagent-db-')), 'data');
+    const path = join(dir, 'outreach.db');
+    const previous = process.umask(0o022); // the usual default, which would leave the files readable by others
+    try {
+      const store = Store.open(path);
+      store.audit('test', 'test.write', null, {}); // a write, so the -wal and -shm files exist too
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      for (const file of [path, `${path}-wal`, `${path}-shm`]) expect(statSync(file).mode & 0o777, file).toBe(0o600);
+      store.close();
+      chmodSync(path, 0o644);
+      Store.open(path).close();
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    } finally {
+      process.umask(previous);
+    }
+  });
+
   it('never lets a re-import re-grant a withdrawn consent, unless the new consent is newer', () => {
     const store = memoryStore();
     const { id } = store.upsertContact({ email: 'Priya@Example.com', segment: 'fashion', name: 'Priya Shah' });
@@ -128,6 +192,26 @@ describe('store', () => {
     expect(store.setConsent(id, { status: 'granted', method: 'form', consentedAt: '2099-01-01T00:00:00Z', proof: 'form#2' })).toBe('set');
     // Still on the "do not email" list: suppression always wins.
     expect(store.eligibleRecipients('fashion', { minDaysBetweenEmails: 7 })).toEqual([]);
+  });
+
+  it('remembers a feature that reached people before its campaign was cancelled, so the repeat gap still holds', () => {
+    const store = memoryStore();
+    const cfg = testConfig();
+    const neverSent = store.createCampaign(newCampaign({ featureId: 'tech-pack', subject: 'Never sent' }));
+    cancelCampaign({ store }, neverSent.id, 'cli (asha)', 'Not this week');
+    const halfSent = store.createCampaign(newCampaign({ status: 'sending', segment: 'film_ott' }));
+    store.insertRecipients(halfSent.id, [1, 2, 3].map((contactId) => ({ contactId, email: `r${contactId}@example.org`, firstName: null, consentAt: null, wave: 1 as const })));
+    store.markSent(halfSent.id, 1, 'm1@mail.example.com', localDay(new Date(), 'Asia/Kolkata'));
+    cancelCampaign({ store }, halfSent.id, 'cli (asha)', 'Wrong list');
+    const sentAt = store.findRecipientByMessageId('m1@mail.example.com')?.sentAt;
+
+    expect(store.lastFeatured()).toEqual([{ featureId: 'fabric-library', segment: 'film_ott', at: sentAt }]);
+    expect(store.lastSegment()).toBe('film_ott');
+    expect(store.recentSubjects()).toEqual(['Find any fabric in seconds']);
+    // The next weekly pick leaves the feature alone for that group for the repeat gap.
+    const filmOnly = cfg.segments.filter((sg) => sg.id === 'film_ott');
+    const pick = pickNext(loadFeatures(cfg), store.lastFeatured(), filmOnly, { now: new Date(), repeatGapWeeks: 8, lastSegment: store.lastSegment() });
+    expect(pick?.feature.id).toBe('consultants');
   });
 
   it('lists only consented, unsuppressed contacts of the segment, most recently active first', () => {

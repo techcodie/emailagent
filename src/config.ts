@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { resolve } from 'node:path';
+import { isPrivateAddress } from './site/safe-fetch.js';
 import type { Effort } from './types.js';
 import { isValidCron, isValidTimezone } from './util/time.js';
-import { parseHttpUrl } from './util/urls.js';
+import { parseHttpUrl, snsHostOf } from './util/urls.js';
 
 export interface SegmentDef {
   id: string;
@@ -214,6 +216,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!smtpUrl) problems.push('SMTP_URL is required when MAIL_TRANSPORT=smtp');
     else if (!/^smtps?:\/\//i.test(smtpUrl)) problems.push('SMTP_URL must start with smtp:// or smtps://');
   }
+  const snsTopicArn = raw('SES_SNS_TOPIC_ARN') || null;
+  if (snsTopicArn && !snsHostOf(snsTopicArn)) {
+    problems.push('SES_SNS_TOPIC_ARN must be an SNS topic ARN, like arn:aws:sns:ap-south-1:123456789012:ses-events');
+  }
 
   // People -------------------------------------------------------------------
   const approvers = unique(emails('APPROVER_EMAILS', list(env.APPROVER_EMAILS)));
@@ -225,6 +231,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const publicBaseRaw = text('PUBLIC_BASE_URL', 'http://localhost:8787');
   const publicBase = parseHttpUrl(publicBaseRaw);
   if (!publicBase) problems.push('PUBLIC_BASE_URL must be an http(s) address');
+  else if (transport === 'smtp') {
+    // Every real email carries unsubscribe and click links on this address.
+    const why = raw('PUBLIC_BASE_URL') ? publicBaseUrlProblem(publicBaseRaw) : 'it is not set, and the default is this computer';
+    if (why) problems.push(`PUBLIC_BASE_URL must be the public https address of the web server when MAIL_TRANSPORT=smtp: ${why}`);
+  }
   const adminPassword = raw('ADMIN_PASSWORD') || null;
   if (adminPassword && adminPassword.length < 12) problems.push('ADMIN_PASSWORD must be at least 12 characters');
   const tokenSecret = required('TOKEN_SECRET');
@@ -274,7 +285,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       smtpUrl,
       outboxDir: resolve(text('OUTBOX_DIR', 'data/outbox')),
       sesConfigurationSet: raw('SES_CONFIGURATION_SET') || null,
-      sesSnsTopicArn: raw('SES_SNS_TOPIC_ARN') || null,
+      sesSnsTopicArn: snsTopicArn,
     },
     people: {
       approvers,
@@ -297,7 +308,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rules: {
       approvalTtlHours: int('APPROVAL_TTL_HOURS', 72, 1, 24 * 14),
       repeatGapWeeks: int('REPEAT_GAP_WEEKS', 8, 0, 104),
-      minDaysBetweenEmails: int('MIN_DAYS_BETWEEN_EMAILS', 7, 0, 90),
+      // Never more than one email a week per person: the rule allows a longer gap, never a shorter one.
+      minDaysBetweenEmails: int('MIN_DAYS_BETWEEN_EMAILS', 7, 7, 90),
       waveFirstPercent: int('WAVE_FIRST_PERCENT', 10, 1, 100),
       waveGapMinutes: int('WAVE_GAP_MINUTES', 120, 0, 24 * 60),
       sendRatePerSecond: int('SEND_RATE_PER_SECOND', 5, 1, 100),
@@ -324,6 +336,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   if (problems.length > 0) throw new ConfigError([...new Set(problems)]);
   return cfg;
+}
+
+/**
+ * Why `value` cannot be the address in real emails' links (null when it can): readers must be able
+ * to open it, so it is https on a public host, never localhost, a single-label name or a private IP.
+ */
+export function publicBaseUrlProblem(value: string): string | null {
+  const url = parseHttpUrl(value);
+  if (!url) return 'it is not an http(s) address';
+  if (url.protocol !== 'https:') return 'it must start with https://';
+  const host = url.hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  if (isIP(host) !== 0) return isPrivateAddress(host) ? `${host} is a private address that readers cannot reach` : null;
+  if (host === 'localhost' || /\.(localhost|local|internal|lan|home)$/.test(host) || !host.includes('.')) {
+    return `${host} is a local name that readers cannot reach`;
+  }
+  return null;
 }
 
 /**

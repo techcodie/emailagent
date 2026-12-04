@@ -1,5 +1,5 @@
 /** SQLite schema. Kept as a string so the built package needs no extra files. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -123,6 +123,9 @@ CREATE TABLE IF NOT EXISTS recipients (
   error       TEXT,
   sent_at     TEXT,
   local_day   TEXT,
+  -- Set just before the email is handed to the mail server, cleared once the result is recorded.
+  -- A row still claimed at the next tick may have been sent, so it is never sent again.
+  claimed_at  TEXT,
   PRIMARY KEY (campaign_id, contact_id)
 );
 CREATE INDEX IF NOT EXISTS recipients_queue ON recipients(campaign_id, status, wave);
@@ -151,4 +154,21 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_log_campaign ON audit_log(campaign_id);
+
+-- SNS delivers at least once: each MessageId is handled once (kept 30 days).
+CREATE TABLE IF NOT EXISTS sns_messages (
+  message_id  TEXT PRIMARY KEY,
+  received_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sns_messages_time ON sns_messages(received_at);
+`;
+
+/** Runs after SCHEMA_SQL: what an older database needs to match it. */
+export const MIGRATIONS: ReadonlyArray<{ table: string; column: string; sql: string }> = [
+  { table: 'recipients', column: 'claimed_at', sql: 'ALTER TABLE recipients ADD COLUMN claimed_at TEXT' },
+];
+
+/** Indexes on columns a migration may have added, so they run after the migrations. */
+export const LATE_INDEXES_SQL = `
+CREATE INDEX IF NOT EXISTS recipients_claimed ON recipients(claimed_at) WHERE claimed_at IS NOT NULL;
 `;

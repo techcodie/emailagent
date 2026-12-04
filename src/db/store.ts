@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type {
   AudienceRow,
@@ -30,7 +30,7 @@ import type {
   SuppressionReason,
 } from '../types.js';
 import { contentHash, emailHash, normalizeEmail } from '../util/crypto.js';
-import { SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
+import { LATE_INDEXES_SQL, MIGRATIONS, SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
 
 type Row = Record<string, unknown>;
 
@@ -53,6 +53,14 @@ export const OPEN_STATUSES: readonly CampaignStatus[] = ['pending_approval', 'ap
 export const EDITABLE_STATUSES: readonly CampaignStatus[] = ['draft', 'blocked', 'pending_approval'];
 /** Statuses that count as "this feature went to this segment". */
 const FEATURED_STATUSES: readonly CampaignStatus[] = ['approved', 'sending', 'paused', 'sent'];
+/**
+ * Campaigns that count as featured: approved or later, or cancelled after some emails went out.
+ * Used with the table alias "c".
+ */
+const FEATURED_WHERE = `(c.status IN (${FEATURED_STATUSES.map((st) => `'${st}'`).join(', ')})
+  OR EXISTS (SELECT 1 FROM recipients r WHERE r.campaign_id = c.id AND r.status = 'sent'))`;
+/** One person in email_events: the contact, else the address hash, else the row itself. */
+const PERSON_KEY = 'COALESCE(CAST(e.contact_id AS TEXT), e.email_hash, CAST(e.id AS TEXT))';
 
 export type CampaignPatch = Partial<{
   approvalRequestedAt: string | null;
@@ -162,7 +170,43 @@ function mapRecipient(r: Row): Recipient {
     error: str(r.error),
     sentAt: str(r.sent_at),
     localDay: str(r.local_day),
+    claimedAt: str(r.claimed_at),
   };
+}
+
+/**
+ * The database holds contact details, so only its owner may read it. A missing folder is created
+ * 0700 and a missing file 0600 before SQLite opens it (SQLite gives its -wal and -shm files the
+ * mode of the main file). An existing folder is left as it is.
+ */
+function createPrivateFile(path: string): void {
+  const dir = dirname(path);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!existsSync(path)) closeSync(openSync(path, 'a', 0o600));
+}
+
+/** An older database file (and its -wal and -shm files) may be readable by others: make it 0600. */
+function restrictFiles(path: string): void {
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+    try {
+      if (existsSync(file)) chmodSync(file, 0o600);
+    } catch {
+      // Owned by another user, so not ours to change; SETUP.md says how the files should be set.
+    }
+  }
+}
+
+/** Brings an older database up to SCHEMA_SQL: adds missing columns, then the indexes on them. */
+function migrate(db: Database.Database): void {
+  for (const m of MIGRATIONS) {
+    const columns = db.prepare(`PRAGMA table_info(${m.table})`).all() as Row[];
+    if (!columns.some((c) => c.name === m.column)) db.exec(m.sql);
+  }
+  db.exec(LATE_INDEXES_SQL);
+  db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
+    'schema_version',
+    String(SCHEMA_VERSION),
+  );
 }
 
 /**
@@ -173,13 +217,15 @@ export class Store {
   private constructor(readonly db: Database.Database) {}
 
   static open(path: string): Store {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    const onDisk = path !== ':memory:';
+    if (onDisk) createPrivateFile(path);
     const db = new Database(path);
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
     db.pragma('busy_timeout = 5000');
     db.exec(SCHEMA_SQL);
-    db.prepare('INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)').run('schema_version', String(SCHEMA_VERSION));
+    migrate(db);
+    if (onDisk) restrictFiles(path);
     return new Store(db);
   }
 
@@ -678,30 +724,33 @@ export class Store {
     this.db.prepare(`UPDATE campaigns SET ${sets.join(', ')} WHERE id = ?`).run(...params, id);
   }
 
-  /** When each feature last went to each segment. */
+  /** When each feature last went to each segment (a campaign cancelled after it started sending counts). */
   lastFeatured(): FeatureHistory[] {
     const rows = this.db
       .prepare(
-        `SELECT feature_id, segment, MAX(COALESCE(sent_at, approved_at, created_at)) AS at
-         FROM campaigns WHERE status IN (${placeholders(FEATURED_STATUSES)})
+        `SELECT feature_id, segment,
+                MAX(COALESCE(c.sent_at,
+                             (SELECT MAX(r.sent_at) FROM recipients r WHERE r.campaign_id = c.id AND r.status = 'sent'),
+                             c.approved_at, c.created_at)) AS at
+         FROM campaigns c WHERE ${FEATURED_WHERE}
          GROUP BY feature_id, segment`,
       )
-      .all(...FEATURED_STATUSES) as Row[];
+      .all() as Row[];
     return rows.map((r) => ({ featureId: String(r.feature_id), segment: String(r.segment), at: String(r.at) }));
   }
 
   /** Segment of the most recent approved or sent campaign, so segments can alternate week by week. */
   lastSegment(): string | null {
-    const row = this.db
-      .prepare(`SELECT segment FROM campaigns WHERE status IN (${placeholders(FEATURED_STATUSES)}) ORDER BY id DESC LIMIT 1`)
-      .get(...FEATURED_STATUSES) as Row | undefined;
+    const row = this.db.prepare(`SELECT segment FROM campaigns c WHERE ${FEATURED_WHERE} ORDER BY id DESC LIMIT 1`).get() as
+      | Row
+      | undefined;
     return row ? String(row.segment) : null;
   }
 
   recentSubjects(limit = 10): string[] {
     const rows = this.db
-      .prepare(`SELECT subject FROM campaigns WHERE status IN (${placeholders(FEATURED_STATUSES)}) ORDER BY id DESC LIMIT ?`)
-      .all(...FEATURED_STATUSES, limit) as Row[];
+      .prepare(`SELECT subject FROM campaigns c WHERE ${FEATURED_WHERE} ORDER BY id DESC LIMIT ?`)
+      .all(limit) as Row[];
     return rows.map((r) => String(r.subject));
   }
 
@@ -726,11 +775,11 @@ export class Store {
     );
   }
 
-  /** Queued recipients of waves up to and including `uptoWave`, first wave first. */
+  /** Queued recipients (not claimed by a send in progress) of waves up to `uptoWave`, first wave first. */
   queuedRecipients(campaignId: number, uptoWave: 1 | 2, limit: number): Recipient[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM recipients WHERE campaign_id = ? AND status = 'queued' AND wave <= ?
+        `SELECT * FROM recipients WHERE campaign_id = ? AND status = 'queued' AND claimed_at IS NULL AND wave <= ?
          ORDER BY wave, rowid LIMIT ?`,
       )
       .all(campaignId, uptoWave, Math.max(0, limit)) as Row[];
@@ -738,20 +787,76 @@ export class Store {
   }
 
   countQueued(campaignId: number, wave?: 1 | 2): number {
+    const base = "SELECT COUNT(*) AS n FROM recipients WHERE campaign_id = ? AND status = 'queued' AND claimed_at IS NULL";
     const row = (
-      wave === undefined
-        ? this.db.prepare("SELECT COUNT(*) AS n FROM recipients WHERE campaign_id = ? AND status = 'queued'").get(campaignId)
-        : this.db
-            .prepare("SELECT COUNT(*) AS n FROM recipients WHERE campaign_id = ? AND status = 'queued' AND wave = ?")
-            .get(campaignId, wave)
+      wave === undefined ? this.db.prepare(base).get(campaignId) : this.db.prepare(`${base} AND wave = ?`).get(campaignId, wave)
     ) as Row;
     return num(row.n);
+  }
+
+  /**
+   * Starts a sending day: the first `probe` queued recipients (most recently active first) become
+   * wave 1, the day's probe; everyone else waits in wave 2.
+   */
+  assignDayWaves(campaignId: number, probe: number): void {
+    this.db
+      .prepare(
+        `UPDATE recipients SET wave = CASE WHEN rowid IN (
+           SELECT rowid FROM recipients WHERE campaign_id = @id AND status = 'queued' AND claimed_at IS NULL
+           ORDER BY wave, rowid LIMIT @probe) THEN 1 ELSE 2 END
+         WHERE campaign_id = @id AND status = 'queued'`,
+      )
+      .run({ id: campaignId, probe: Math.max(0, Math.floor(probe)) });
+  }
+
+  /**
+   * Marks a queued recipient as being sent right now, in its own committed write, before the
+   * email goes to the mail server. Returns false if the row is not queued or is already claimed.
+   */
+  claimRecipient(campaignId: number, contactId: number, at: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE recipients SET claimed_at = ? WHERE campaign_id = ? AND contact_id = ? AND status = 'queued' AND claimed_at IS NULL`,
+      )
+      .run(at, campaignId, contactId);
+    return result.changes === 1;
+  }
+
+  /** Gives a claim back without counting an attempt (the mail server was never reached for this person). */
+  releaseClaim(campaignId: number, contactId: number): void {
+    this.db
+      .prepare("UPDATE recipients SET claimed_at = NULL WHERE campaign_id = ? AND contact_id = ? AND status = 'queued'")
+      .run(campaignId, contactId);
+  }
+
+  /** Recipients still claimed: their send started but its result was never recorded. */
+  claimedRecipients(): Recipient[] {
+    const rows = this.db
+      .prepare("SELECT * FROM recipients WHERE claimed_at IS NOT NULL AND status = 'queued' ORDER BY campaign_id, rowid")
+      .all() as Row[];
+    return rows.map(mapRecipient);
+  }
+
+  /**
+   * A claimed recipient whose result is unknown counts as sent (at the time of the claim), so
+   * nobody gets the email twice; the error column says it is unconfirmed.
+   */
+  markPossiblySent(campaignId: number, contactId: number, localDay: string): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE recipients SET status = 'sent', attempts = attempts + 1, sent_at = claimed_at, local_day = ?, claimed_at = NULL,
+           error = 'Possibly sent: the send started but its result was never recorded'
+         WHERE campaign_id = ? AND contact_id = ? AND status = 'queued' AND claimed_at IS NOT NULL`,
+      )
+      .run(localDay, campaignId, contactId);
+    return result.changes === 1;
   }
 
   markSent(campaignId: number, contactId: number, messageId: string, localDay: string): void {
     this.db
       .prepare(
-        `UPDATE recipients SET status = 'sent', attempts = attempts + 1, message_id = ?, sent_at = ?, local_day = ?, error = NULL
+        `UPDATE recipients SET status = 'sent', attempts = attempts + 1, message_id = ?, sent_at = ?, local_day = ?, error = NULL,
+           claimed_at = NULL
          WHERE campaign_id = ? AND contact_id = ? AND status = 'queued'`,
       )
       .run(messageId, nowIso(), localDay, campaignId, contactId);
@@ -771,7 +876,10 @@ export class Store {
       const attempts = num(row?.attempts) + 1;
       const final = opts.permanent || attempts >= opts.maxAttempts;
       this.db
-        .prepare('UPDATE recipients SET status = ?, attempts = ?, error = ? WHERE campaign_id = ? AND contact_id = ?')
+        .prepare(
+          `UPDATE recipients SET status = ?, attempts = ?, error = ?, claimed_at = NULL
+           WHERE campaign_id = ? AND contact_id = ? AND status = 'queued'`,
+        )
         .run(final ? 'failed' : 'queued', attempts, error.slice(0, 500), campaignId, contactId);
       return final ? 'failed' : 'requeued';
     });
@@ -847,16 +955,68 @@ export class Store {
     };
   }
 
-  /** Emails sent and complaints received in the 30 days before `now` (account-wide limit). */
+  /**
+   * Emails sent and people who complained in the 30 days before `now` (account-wide limit).
+   * A person counts once, however many complaint notices arrive for them.
+   */
   complaintStats30d(now: Date = new Date()): { sent: number; complaints: number } {
     const since = new Date(now.getTime() - 30 * 86_400_000).toISOString();
     const sent = this.db
       .prepare("SELECT COUNT(*) AS n FROM recipients WHERE status = 'sent' AND sent_at >= ?")
       .get(since) as Row;
     const complaints = this.db
-      .prepare("SELECT COUNT(*) AS n FROM email_events WHERE type = 'complaint' AND created_at >= ?")
+      .prepare(`SELECT COUNT(DISTINCT ${PERSON_KEY}) AS n FROM email_events e WHERE e.type = 'complaint' AND e.created_at >= ?`)
       .get(since) as Row;
     return { sent: num(sent.n), complaints: num(complaints.n) };
+  }
+
+  /** People whose first complaint arrived after `sinceIso` (a repeat notice for the same person is not new). */
+  newComplaintsSince(sinceIso: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT ${PERSON_KEY}) AS n FROM email_events e
+         WHERE e.type = 'complaint' AND e.created_at > @since
+           AND NOT EXISTS (
+             SELECT 1 FROM email_events p WHERE p.type = 'complaint' AND p.created_at <= @since
+               AND COALESCE(CAST(p.contact_id AS TEXT), p.email_hash, CAST(p.id AS TEXT)) = ${PERSON_KEY})`,
+      )
+      .get({ since: sinceIso }) as Row;
+    return num(row.n);
+  }
+
+  /** Finished or cancelled campaigns that sent email since `sinceIso`: late bounces and complaints still count. */
+  recentlyFinishedCampaigns(sinceIso: string): Campaign[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM campaigns c WHERE c.status IN ('sent', 'cancelled')
+           AND EXISTS (SELECT 1 FROM recipients r WHERE r.campaign_id = c.id AND r.status = 'sent' AND r.sent_at >= ?)
+         ORDER BY c.id`,
+      )
+      .all(sinceIso) as Row[];
+    return rows.map(mapCampaign);
+  }
+
+  /** Campaigns, in any status, that sent at least one email from `fromIso` to `toIso` (both included). */
+  campaignIdsSentBetween(fromIso: string, toIso: string): number[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT campaign_id FROM recipients WHERE status = 'sent' AND sent_at >= ? AND sent_at <= ? ORDER BY campaign_id`,
+      )
+      .all(fromIso, toIso) as Row[];
+    return rows.map((r) => num(r.campaign_id));
+  }
+
+  /**
+   * Records an SNS MessageId. Returns false when it was seen before: SNS may deliver a message more
+   * than once. Ids older than 30 days are forgotten.
+   */
+  rememberSnsMessage(messageId: string, at: Date = new Date()): boolean {
+    const cutoff = new Date(at.getTime() - 30 * 86_400_000).toISOString();
+    this.db.prepare('DELETE FROM sns_messages WHERE received_at < ?').run(cutoff);
+    const result = this.db
+      .prepare('INSERT OR IGNORE INTO sns_messages (message_id, received_at) VALUES (?, ?)')
+      .run(messageId, at.toISOString());
+    return result.changes === 1;
   }
 
   // -------------------------------------------------------------------------

@@ -283,6 +283,8 @@ export interface Recipient {
   error: string | null;
   sentAt: string | null;
   localDay: string | null;
+  /** Set while a send is in progress; see Store.claimRecipient. */
+  claimedAt: string | null;
 }
 
 export interface RenderedEmail {
@@ -314,10 +316,16 @@ export interface Transport {
 
 /** Thrown by a transport. `permanent` means retrying will not help (for example 550 user unknown). */
 export class TransportError extends Error {
+  /**
+   * `permanent`: this message to this recipient will never go through. `setup`: the problem is our
+   * own mail setup (sign-in, connection, sender address), not the recipient, so it would fail for
+   * everyone and the recipient is not to blame.
+   */
   constructor(
     message: string,
     readonly permanent: boolean,
     readonly responseCode: number | null = null,
+    readonly setup: boolean = false,
   ) {
     super(message);
     this.name = 'TransportError';
