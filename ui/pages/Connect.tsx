@@ -39,6 +39,9 @@ function StatusLine(props: { view: ConnectView }) {
         <span>
           <strong>{lastClientName ?? 'Claude'}</strong> last connected {formatRelative(lastConnectedAt)}
         </span>
+      ) : lastConnectedAt ? (
+        // Connected before, then removed: say so, so nobody wonders where it went.
+        <span>Not connected now. The last connection was removed or signed out.</span>
       ) : (
         <span>Not connected yet</span>
       )}
