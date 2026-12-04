@@ -152,6 +152,36 @@ describe('approval page', () => {
     expect(s.store.requireCampaign(campaign.id).status).toBe('pending_approval');
   });
 
+  it('fits a phone: the previews shrink, nothing has a fixed width, and the buttons are easy to tap', async () => {
+    const s = setUp();
+    const { path } = await pending(s);
+    const html = (await s.app.inject({ method: 'GET', url: path })).body;
+    const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '';
+
+    expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    // Each preview frame fills its column, up to its design width plus its two 1 px borders.
+    const frames = html.match(/<iframe[^>]*>/g) ?? [];
+    expect(frames).toHaveLength(2);
+    expect(frames[0]).toContain('style="width:100%;max-width:377px"');
+    expect(frames[1]).toContain('style="width:100%;max-width:602px"');
+    // No inline style sets a fixed pixel width or switches max-width off (the email inside srcdoc is escaped).
+    for (const [, style] of html.matchAll(/style="([^"]*)"/g)) {
+      expect(style).not.toMatch(/(^|[;\s])(min-)?width:\s*\d+px/);
+      expect(style).not.toMatch(/max-width:\s*none/);
+    }
+    expect(css).not.toMatch(/max-width:\s*none/);
+    expect(css).toContain('.previews { display: grid; grid-template-columns: minmax(0, 1fr);');
+    expect(css).toMatch(/figure \{[^}]*min-width: 0/);
+    expect(css).toMatch(/iframe \{[^}]*max-width: 100%/);
+    // Buttons and fields are at least 44 px tall; nothing depends on hover, and nothing moves.
+    expect(Number(/button \{[^}]*min-height: (\d+)px/.exec(css)?.[1])).toBeGreaterThanOrEqual(44);
+    expect(Number(/textarea \{[^}]*min-height: (\d+)px/.exec(css)?.[1])).toBeGreaterThanOrEqual(44);
+    expect(css).not.toContain(':hover');
+    expect(css).not.toMatch(/transition:(?!\s*none)/);
+    expect(css).not.toMatch(/animation:(?!\s*none)/);
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+
   it('approves on POST, as the approver named in the link, and only once', async () => {
     const s = setUp();
     const { campaign, path } = await pending(s);

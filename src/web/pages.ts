@@ -6,11 +6,17 @@
 import { escapeHtml as e } from '../email/render.js';
 import type { AudienceRow, AuditEntry, Campaign, CampaignStats, ClaimLink, Fact, QaIssue, QaResult } from '../types.js';
 
+/*
+ * Phone-first: nothing may be wider than the screen (down to 320 px), so the page never scrolls sideways.
+ * Previews shrink to fit, wide tables scroll inside their own box, and buttons and fields are at least
+ * 44 px tall. Nothing moves: no transitions or animations, so a button stays put when it is tapped.
+ */
 const STYLE = `
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1f2328; background: #f6f7f9; }
-main { max-width: 760px; margin: 0 auto; padding: 16px; }
+main { max-width: 760px; min-width: 0; margin: 0 auto; padding: 16px; overflow-wrap: anywhere; }
 h1 { font-size: 22px; line-height: 1.3; margin: 8px 0 16px; }
 h2 { font-size: 18px; margin: 0 0 8px; }
 p { margin: 0 0 10px; }
@@ -18,7 +24,7 @@ p { margin: 0 0 10px; }
 .ok { border-left: 5px solid #1a7f37; }
 .error { border-left: 5px solid #cf222e; }
 .muted { color: #57606a; font-size: 14px; }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
 dt { font-weight: 600; }
 dd { margin: 0; }
 ul { margin: 0; padding-left: 20px; }
@@ -26,6 +32,7 @@ li { margin: 0 0 6px; }
 blockquote { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid #d0d7de; color: #57606a; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid #eaeef2; }
+th { overflow-wrap: normal; }
 .scroll { overflow-x: auto; }
 .badge { display: inline-block; min-width: 44px; text-align: center; padding: 0 6px; border-radius: 4px; font-size: 13px; font-weight: 600; }
 .b-block, .b-STOP { background: #ffebe9; color: #a40e26; }
@@ -33,18 +40,28 @@ th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom:
 .b-warn, .b-WATCH { background: #fff8c5; color: #7d4e00; }
 .b-info { background: #ddf4ff; color: #0550ae; }
 .b-pass, .b-OK { background: #dafbe1; color: #116329; }
-.previews { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-figure { margin: 0; }
+.previews { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+figure { margin: 0; min-width: 0; }
 figcaption { font-size: 14px; color: #57606a; margin-bottom: 4px; }
-iframe { display: block; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
+iframe { display: block; width: 100%; max-width: 100%; border: 1px solid #d0d7de; border-radius: 6px; background: #fff; }
 label { display: block; font-weight: 600; margin: 8px 0 4px; }
-input[type=text], textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #d0d7de; border-radius: 6px; }
-textarea { min-height: 84px; }
-button { font: inherit; font-weight: 600; margin-top: 12px; padding: 12px 20px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+input[type=text], textarea { display: block; width: 100%; max-width: 100%; min-height: 44px; font: inherit; padding: 8px; border: 1px solid #d0d7de; border-radius: 6px; }
+textarea { min-height: 96px; resize: vertical; }
+button { display: inline-block; min-height: 48px; min-width: 44px; max-width: 100%; font: inherit; font-weight: 600; margin-top: 12px; padding: 12px 20px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; touch-action: manipulation; transition: none; animation: none; }
 .go { background: #1a7f37; color: #fff; }
 .stop { background: #fff; color: #a40e26; border-color: #a40e26; }
 .plain { background: #f6f8fa; color: #1f2328; border-color: #d0d7de; }
-@media (max-width: 520px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+@media (max-width: 520px) {
+  main { padding: 12px; }
+  .card { padding: 14px; }
+  dl { grid-template-columns: minmax(0, 1fr); }
+  dt { margin-top: 6px; }
+  button { display: block; width: 100%; }
+}
+@media (max-width: 440px) { .preview-wide { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 @media (prefers-color-scheme: dark) {
   body { background: #0d1117; color: #e6edf3; }
   .card { background: #161b22; border-color: #30363d; }
@@ -112,10 +129,15 @@ export interface EmailPreview {
   linkUrl: string;
 }
 
-/** The email at phone and desktop width, in sandboxed frames with no scripts, forms or navigation. */
+/**
+ * The email at phone and desktop width, in sandboxed frames with no scripts, forms or navigation.
+ * Each frame is its design width (plus its 1 px borders) where there is room and shrinks on a smaller
+ * screen, so the page never scrolls sideways. On a phone the computer frame would only repeat the
+ * phone frame at the same width, so it is hidden there.
+ */
 function previewSection(p: EmailPreview): string {
   const frame = (title: string, width: number): string =>
-    `<iframe title="${e(title)}" sandbox="" referrerpolicy="no-referrer" width="${width}" height="760" style="width:${width}px;max-width:none" srcdoc="${e(p.html)}"></iframe>`;
+    `<iframe title="${e(title)}" sandbox="" referrerpolicy="no-referrer" width="${width}" height="760" style="width:100%;max-width:${width + 2}px" srcdoc="${e(p.html)}"></iframe>`;
   return card(`<h2>The email</h2>
 ${definitions([
   ['Subject', p.subject],
@@ -124,8 +146,8 @@ ${definitions([
 ])}
 <p class="muted">Shown with a sample reader, "Priya". Each person gets their own name and their own unsubscribe link.</p>
 <div class="previews">
-<figure><figcaption>Phone, 375 px</figcaption><div class="scroll">${frame('The email on a phone', 375)}</div></figure>
-<figure><figcaption>Computer, 600 px</figcaption><div class="scroll">${frame('The email on a computer', 600)}</div></figure>
+<figure><figcaption>Phone, 375 px</figcaption>${frame('The email on a phone', 375)}</figure>
+<figure class="preview-wide"><figcaption>Computer, 600 px</figcaption>${frame('The email on a computer', 600)}</figure>
 </div>`);
 }
 
