@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { LlmClient, LlmJsonRequest, LlmJsonResponse } from '../src/llm/client.js';
 import { LlmError } from '../src/llm/client.js';
-import { checkMailboxNow, getThread, setMailboxFactory } from '../src/inbox/service.js';
+import { checkMailboxNow, getThread, setMailboxFactory, suggestReply } from '../src/inbox/service.js';
 import { answerProblem } from '../src/inbox/triage.js';
 import { inboxSetup, rawReply } from './helpers/inbox.js';
 
@@ -100,6 +100,17 @@ describe('Claude reads a reply', () => {
     expect(labels.map((l) => l.label)).toEqual(['interested', 'interested']);
     const failing = rt.store.db.prepare("SELECT COUNT(*) AS n FROM updates WHERE kind = 'claude.failing'").get() as { n: number };
     expect(failing.n).toBe(1);
+  });
+
+  it('"Suggest again" asks Claude afresh for the newest reply', async () => {
+    const llm = new ScriptedLlm([answer(), answer({ answer: 'You can search the 1,200 swatches by colour.' })]);
+    const { rt, mailbox } = inboxSetup({ env: claudeEnv, llm });
+    mailbox.deliver(rawReply({ text: 'How many swatches do you have?' }));
+    await checkMailboxNow(rt);
+    const id = (rt.store.db.prepare('SELECT id FROM mail_threads').get() as { id: number }).id;
+    const again = await suggestReply(rt, id, 'app (Anil)');
+    expect(again.suggestion).toMatchObject({ by: 'claude', text: 'You can search the 1,200 swatches by colour.' });
+    expect(llm.requests).toHaveLength(2);
   });
 
   it('checks links and numbers against the facts', () => {
