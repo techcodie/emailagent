@@ -141,8 +141,9 @@ export function buildSteps(rt: Runtime, c: Campaign | null): ThisWeekStep[] {
 
 function headline(rt: Runtime, c: Campaign | null, nextDraftAt: Date | null): string {
   if (!c) {
+    const which = rt.store.listCampaigns({ limit: 1 }).length === 0 ? 'first' : 'next';
     return nextDraftAt
-      ? `Your next weekly email will be drafted on ${friendlyWhen(nextDraftAt, rt.cfg.schedule.timezone)}.`
+      ? `Your ${which} weekly email will be drafted on ${friendlyWhen(nextDraftAt, rt.cfg.schedule.timezone)}.`
       : 'No weekly email is planned yet.';
   }
   const subject = `“${c.subject}”`;

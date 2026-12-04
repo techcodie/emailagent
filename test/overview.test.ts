@@ -87,7 +87,7 @@ describe('this week', () => {
     expect(o.thisWeek.steps.every((s) => s.state === 'upcoming')).toBe(true);
     // Monday 10:00 IST has just passed, so the next draft is the following Monday.
     expect(o.thisWeek.nextDraftAt).toBe('2026-12-14T04:30:00.000Z');
-    expect(o.thisWeek.headline).toBe('Your next weekly email will be drafted on Monday 14 Dec at 10:00.');
+    expect(o.thisWeek.headline).toBe('Your first weekly email will be drafted on Monday 14 Dec at 10:00.');
     expect(o.numbers.thisEmail).toBeNull();
   });
 
