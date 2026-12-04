@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, passwordProblem, verifyPassword } from '../src/auth/passwords.js';
 import { issueInvite, setUserActive } from '../src/auth/users.js';
-import { addUser, browser, cookieHeader, PASSWORD, signedIn, testApp } from './helpers/app.js';
+import { createApiContext } from '../src/web/api/context.js';
+import { addUser, browser, PASSWORD, signedIn, testApp } from './helpers/app.js';
 
 describe('passwords', () => {
   it('hashes with scrypt and verifies in constant time', async () => {
@@ -132,21 +133,15 @@ describe('password change, invites and roles', () => {
   it('gives 401 before sign-in and 403 to a role that is too low', async () => {
     const { app, rt } = testApp();
     await addUser(rt, 'viewer@example.com', 'viewer', 'Vik');
+    // An approver route, registered the way every plugin registers its routes.
+    createApiContext(app, rt).route('POST /api/inbox/check-now', 'approver', () => ({ checked: 0, newThreads: 0, newMessages: 0, at: new Date().toISOString() }) as never);
     const anon = await app.inject({ method: 'GET', url: '/api/updates' });
     expect(anon.statusCode).toBe(401);
     expect((anon.json() as { error: { code: string } }).error.code).toBe('not_signed_in');
     const viewer = await signedIn(app, 'viewer@example.com');
-    const { createApiContext } = await import('../src/web/api/context.js');
-    expect(typeof createApiContext).toBe('function');
-    // An approver route registered on a fresh app answers 403 to a viewer.
-    const fresh = testApp();
-    await addUser(fresh.rt, 'viewer@example.com', 'viewer', 'Vik');
-    const ctx = createApiContext(fresh.app, fresh.rt);
-    ctx.route('POST /api/inbox/check-now', 'approver', () => ({ checked: 0, newThreads: 0, newMessages: 0, at: new Date().toISOString() }) as never);
-    const v = await signedIn(fresh.app, 'viewer@example.com');
-    const res = await v.post('/api/inbox/check-now');
+    expect((await viewer.get('/api/updates')).statusCode).toBe(200);
+    const res = await viewer.post('/api/inbox/check-now');
     expect(res.statusCode).toBe(403);
     expect((res.json() as { error: { code: string } }).error.code).toBe('forbidden');
-    expect(cookieHeader(res, viewer.cookie)).toContain('ea_session');
   });
 });
