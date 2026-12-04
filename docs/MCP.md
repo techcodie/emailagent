@@ -1,38 +1,31 @@
-# Connect to Claude
+# The Claude tools (MCP)
 
-You can ask Claude about your outreach from your phone or computer: what happened with this week's email, which replies need an answer, or to draft a reply. Claude works through the app's own tools, as the person who connected it, and only with what that person's role allows.
+This is the technical reference for the app's MCP server: what each tool does, how the connection is signed in and kept safe, and the local stdio server. **To connect Claude, follow [CONNECT-CLAUDE.md](CONNECT-CLAUDE.md)**: Claude on the web, desktop and phone in three steps, and the one line for Claude Code.
 
-Claude can never approve a weekly email, switch sending back on or change your settings. Those stay in the app. It sends a reply only when you have read the exact words and told it to.
+Claude works through these tools as the person who connected it, and only with what that person's role allows. Claude can never approve a weekly email, switch sending back on or change settings. Those stay in the app. It sends a reply only when a person has read the exact words and told it to.
 
-## In three steps (Claude on the web, desktop and phone)
+## Two ways in
 
-The app must be on a public https address first (see [SETUP.md](SETUP.md)). The **Connect to Claude** page in the app shows your address, for example `https://outreach.example.com/mcp`, with a Copy button.
+| | Remote connector | Local stdio |
+|---|---|---|
+| For | Claude on the web, desktop and phone; Claude Code | Claude Desktop or Claude Code on the computer that holds the database |
+| Address | `https://<your server>/mcp` (Streamable HTTP, `POST`, `GET` and `DELETE`) | `node dist/mcp.js` (`npm run mcp` from source) |
+| Sign-in | OAuth 2.1, as a person with their role | None: it acts as the owner |
+| Code | `src/mcp/http.ts`, `src/oauth/` | `src/mcp.ts` |
 
-1. **In Claude, open Customize → Connectors** (on claude.ai or in the Claude desktop app).
-2. **Press + Add, then Add custom connector, and paste the address.** Press Continue. Call it "Outreach" if you like, keep the sign-in method OAuth, and press Add.
-3. **Sign in here and press Allow.** Claude opens this app. Sign in if asked, read what Claude may do, and press Allow. If Claude shows a Connect button, press it first.
+Both serve the same tools (`src/mcp/tools-v2.ts`, plus the version 1 drafting tools).
 
-That is all. The connector then works in Claude on the web, the desktop app and the phone apps. In a chat, press + at the bottom left, choose Connectors and switch on Outreach. On a Team or Enterprise plan, an owner adds the connector once in Organization settings → Connectors; then each person presses Connect next to it in Customize → Connectors.
+## Endpoints
 
-The Connect to Claude page then shows "Claude last connected 5 minutes ago". To stop it, open **Settings → Connected apps** and press Remove (owner only). It stops working at once.
-
-Things to ask:
-
-- "What happened with this week's email?"
-- "Show me replies that need an answer"
-- "Draft a reply to Meera saying we'll call on Friday"
-- "Pause sending"
-- "Add a contact who signed up at the trade fair"
-
-## Claude Code
-
-Run this once (the Connect to Claude page shows it with your address):
-
-```sh
-claude mcp add --transport http outreach https://outreach.example.com/mcp
-```
-
-Then type `/mcp` in Claude Code, choose "outreach" and sign in. Claude Code also works while the app runs only on your own computer: the page then shows the local address, such as `http://localhost:8787/mcp`.
+| Path | What it is |
+|---|---|
+| `/mcp` | The MCP endpoint. Without a valid token it answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"` |
+| `/.well-known/oauth-protected-resource/mcp` | Protected resource metadata (RFC 9728) |
+| `/.well-known/oauth-authorization-server` | Authorisation server metadata (RFC 8414). The issuer is the origin of `PUBLIC_BASE_URL` |
+| `/oauth/register` | Dynamic client registration (RFC 7591) |
+| `/oauth/authorize` | Starts sign-in, then the Allow page in the app (`/connect/allow`) |
+| `/oauth/token` | Authorisation code (with PKCE) and refresh token grants |
+| `/oauth/revoke` | Token revocation |
 
 ## The tools
 
