@@ -38,7 +38,7 @@ function OfflineNotices(props: { offline: { ai: boolean; mail: boolean }; demo: 
   );
 }
 
-function RepliesNudge(props: { count: number }) {
+function RepliesNudge(props: { count: number; aiOff: boolean }) {
   if (props.count === 0) return null;
   return (
     <Card class="home-span">
@@ -47,7 +47,7 @@ function RepliesNudge(props: { count: number }) {
           <span class="reply-nudge-count">{props.count}</span>
           <div>
             <strong>{props.count === 1 ? 'One reply needs an answer' : `${props.count} replies need an answer`}</strong>
-            <div class="muted">Claude has suggested an answer for each. Nothing is sent until you press Send.</div>
+            <div class="muted">{props.aiOff ? 'Each has a suggested answer to start from.' : 'Claude has suggested an answer for each.'} Nothing is sent until you press Send.</div>
           </div>
         </div>
         <Button variant="secondary" href="/inbox" iconRight="arrow-right">
@@ -124,7 +124,8 @@ export default function Page(_props: { params: Record<string, string> }) {
           {info && <OfflineNotices offline={info.offline} demo={data.demo} />}
           <div class="home-grid">
             <ThisWeekCard week={data.thisWeek} onChanged={() => void overview.reload()} />
-            <RepliesNudge count={data.inboxNeedsReply} />
+            {/* The demo's answers were written as Claude would write them, so it keeps that wording. */}
+            <RepliesNudge count={data.inboxNeedsReply} aiOff={Boolean(info?.offline.ai) && !data.demo} />
             <NumbersCard key={data.thisWeek.emailId ?? 'none'} thisEmail={data.numbers.thisEmail} last30Days={data.numbers.last30Days} />
             <UpdatesCard overview={data} />
             <HealthCard health={data.health} onChanged={() => void overview.reload()} />
