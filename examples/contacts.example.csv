@@ -1,0 +1,10 @@
+email,name,company,role,segment,country,source,last_activity_at,consent_method,consent_at,consent_where,consent_proof,notice_version,consent_wording,topics,consent_ip,consent_user_agent
+priya.shah@example.com,Priya Shah,Shah Studio,Designer,fashion,IN,Sign-up form,2026-11-20,form,2026-10-12T09:30:00+05:30,https://www.example.com/signup,form-submission-1042,v1,"Email me about new Example Platform features, about once every two weeks. I can unsubscribe at any time with one click.",fashion,203.0.113.10,Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)
+arjun.mehta@example.com,Arjun Mehta,"Mehta Costumes, Mumbai",Costume supervisor,film_ott,in,Reply to a personal invite,2026-11-02,written_reply,2026-09-28,Reply to our invite email,mailbox/2026-09-28-arjun-mehta,v1,"Yes, please send me the feature emails.",film_ott;fashion,,
+Sana.Iqbal@Example.com,Sana Iqbal,Iqbal Label,Founder,Fashion,AE,Sign-up form,2026-11-28T18:45:00Z,form,2026-11-05,https://www.example.com/signup,form-submission-1107,v1,"Email me about new Example Platform features, about once every two weeks. I can unsubscribe at any time with one click.",fashion,198.51.100.24,Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)
+ishaan.bose@example.com,Ishaan Bose,Bose Pictures,Costume designer,film_ott,GB,Sign-up form,2026-10-30,form,2026-10-30T14:05:00Z,https://www.example.com/signup,form-submission-1088,v1,"Email me about new Example Platform features, about once every two weeks. I can unsubscribe at any time with one click.",film_ott,203.0.113.77,Mozilla/5.0 (Windows NT 10.0; Win64; x64)
+neha.kapoor@example.com,Neha Kapoor,Kapoor Label,Founder,fashion,IN,Visiting card from a trade fair,2026-08-14,,,,,,,,,
+rahul.verma@example.com,Rahul Verma,Verma Productions,Production manager,film_ott,IN,Old email thread,,,,,,,,,,
+kabir.rao@example.com,Kabir Rao,Rao Costume Hire,Owner,film_ott,IN,Trade fair stall,2026-11-15,form,2026-11-15,"Paper form at our stall, Mumbai",,v1,,,,
+meera.example.com,Meera Nair,Nair Designs,Designer,fashion,IN,Website contact page,,,,,,,,,,
+studio@example.com,,Example Studio,,fashion,IN,Website contact page,2026-09-01,,,,,,,,,

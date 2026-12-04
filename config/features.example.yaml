@@ -1,0 +1,122 @@
+# Feature register: the features the agent may write about, one email a week.
+#
+# Copy this file to config/features.yaml (or set FEATURES_FILE to your copy) and edit it.
+# The agent checks the whole file before every run and stops with a list of problems if
+# anything is wrong, so a typo can never send the wrong page.
+#
+# How each feature is used
+# - Only features with status "live" are ever picked. Use "beta" while a feature is being
+#   tested and "hidden" to keep a row you do not want emailed yet.
+# - url is the public page about the feature, on your own site: https, and on a host in
+#   SITE_URL or SITE_ALLOWED_HOSTS. The agent reads this page and may only use facts it can
+#   quote from it word for word. It is also the one link in the email.
+# - audience lists segment ids from SEGMENTS in your .env (here: fashion and film_ott).
+# - priority goes from 1 (normal) to 3 (feature more often). Each week the agent scores every
+#   live feature as priority x weeks since it last went to that group, and never sends the
+#   same feature to the same group within REPEAT_GAP_WEEKS (8 by default). Groups take turns.
+# - angle_hint (optional) is one line on the everyday problem the feature helps with. It
+#   guides the writer; it is never treated as a fact.
+#
+# Images: only images listed here can appear in an email
+# - license: owned (your own screenshot or photo) or licensed (you have a licence for email).
+#   Never images from Pinterest, Google Images, Instagram or other websites.
+# - shows_people: true if anyone can be recognised. Such an image is used only when
+#   people_release is true (everyone shown signed a release). No actors or film stills.
+# - ai_made: true for images made with AI tools. They are not used for now.
+# - Use PNG, JPEG or GIF (some Outlook versions do not show WebP), at most MAX_IMAGE_BYTES
+#   (400 KB by default), on the same allowed hosts as the pages.
+# - alt is the text shown when images are off (at most 125 characters). Say plainly what the
+#   image shows.
+# - bytes (optional) is the file size; leave it out and the agent checks the file itself.
+
+features:
+  - id: fabric-library # a-z, 0-9 and "-"; never change it once emails have gone out
+    name: Fabric library
+    url: https://www.example.com/fabrics
+    status: live
+    audience: [fashion, film_ott]
+    priority: 2
+    angle_hint: Find a fabric by colour, weave or weight, and keep a shortlist for each project
+    images:
+      - id: fabric-search
+        url: https://www.example.com/email/fabric-search.png
+        alt: Fabric library search results filtered by colour and weave
+        owner: Our team (screenshot of the live site)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+        bytes: 182000
+
+  - id: tech-pack
+    name: Tech pack form
+    url: https://www.example.com/tech-pack
+    status: live
+    audience: [fashion]
+    priority: 2
+    angle_hint: Send a spec that your manufacturer or karigar can follow
+    images:
+      - id: tech-pack-measurements
+        url: https://www.example.com/email/tech-pack-measurements.png
+        alt: The measurement chart in the tech pack form, with sample sizes and no client names
+        owner: Our team (screenshot with sample data)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+
+  - id: consultants
+    name: Consultants directory
+    url: https://www.example.com/consultants
+    status: live
+    audience: [fashion, film_ott]
+    priority: 1
+    angle_hint: Find a pattern maker, textile consultant or costume supervisor for a project
+    images:
+      - id: consultants-profile
+        url: https://www.example.com/email/consultants-profile.png
+        alt: A consultant profile listing services, cities and languages
+        owner: Our team (screenshot of a demo profile)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+      - id: consultants-workshop
+        url: https://www.example.com/email/consultants-workshop.jpg
+        alt: A pattern maker marking a toile on a cutting table
+        owner: Studio photographer, licensed to us for marketing emails
+        license: licensed
+        shows_people: true
+        people_release: true # signed release on file for everyone shown
+        ai_made: false
+
+  - id: costume-rental
+    name: Costume rental
+    url: https://www.example.com/costume-rental
+    status: live
+    audience: [film_ott]
+    priority: 1
+    angle_hint: Rent period costumes and accessories for the dates of a shoot
+    images:
+      - id: costume-rental-listing
+        url: https://www.example.com/email/costume-rental-listing.jpg
+        alt: A costume rental listing with sizes, period and rental dates
+        owner: Our team (screenshot)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+
+  - id: vendor-directory
+    name: Vendor and karigar directory
+    url: https://www.example.com/vendors
+    status: beta # being tested with a few teams; not emailed until it is live
+    audience: [fashion, film_ott]
+    priority: 1
+    angle_hint: Track embroidery and job work with karigars and vendors in one place
+
+  - id: continuity-notes
+    name: Costume continuity notes
+    url: https://www.example.com/continuity
+    status: hidden # the page is not public yet
+    audience: [film_ott]

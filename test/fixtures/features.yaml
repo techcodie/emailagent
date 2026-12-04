@@ -1,0 +1,91 @@
+# Feature register used by the tests (FEATURES_FILE in test/helpers/config.ts).
+# Every address is on www.example.com, an allowed host in testConfig().
+# The test site server (test/helpers/site-server.ts) serves the pages of the live features
+# at the same paths (/fabrics, /tech-pack, /consultants) and the images under /email/,
+# so a test can swap https://www.example.com for the server's address.
+features:
+  - id: fabric-library
+    name: Fabric library
+    url: https://www.example.com/fabrics
+    status: live
+    audience: [fashion, film_ott]
+    priority: 2
+    angle_hint: Find a fabric by colour, weave or weight
+    images:
+      - id: fabric-grid
+        url: https://www.example.com/email/fabric-grid.png
+        alt: The fabric library showing swatches in a grid
+        owner: Our team (screenshot)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+        bytes: 328
+      - id: fabric-mockup
+        url: https://www.example.com/email/fabric-mockup.png
+        alt: A drawing of the fabric library made with an image generator
+        owner: Our team
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: true # AI-made: never used in an email for now
+        bytes: 8348
+
+  - id: tech-pack
+    name: Tech pack form
+    url: https://www.example.com/tech-pack
+    status: live
+    audience: [fashion]
+    priority: 1
+    angle_hint: Send a spec that your manufacturer or karigar can follow
+    images:
+      - id: tech-pack-form
+        url: https://www.example.com/email/tech-pack-form.jpg
+        alt: The tech pack form with the measurement chart open
+        owner: Our team (screenshot)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+        bytes: 451
+
+  - id: consultants
+    name: Consultants directory
+    url: https://www.example.com/consultants
+    status: live
+    audience: [film_ott, fashion]
+    priority: 1
+    angle_hint: Find extra hands for the costume department
+    images:
+      - id: consultants-team
+        url: https://www.example.com/email/consultants-team.jpg
+        alt: Three consultants looking at costume sketches at a table
+        owner: Studio photographer, licensed for our marketing
+        license: licensed
+        shows_people: true
+        people_release: false # no signed release: never used in an email
+        ai_made: false
+        bytes: 444
+      - id: consultants-profile
+        url: https://www.example.com/email/consultants-profile.png
+        alt: A consultant profile listing services, cities and languages
+        owner: Our team (screenshot)
+        license: owned
+        shows_people: false
+        people_release: false
+        ai_made: false
+        bytes: 232
+
+  - id: costume-rental
+    name: Costume rental
+    url: https://www.example.com/costume-rental
+    status: beta
+    audience: [film_ott]
+    priority: 3
+
+  - id: vendor-directory
+    name: Vendor and karigar directory
+    url: https://www.example.com/vendors
+    status: hidden
+    audience: [fashion, film_ott]
+    priority: 1

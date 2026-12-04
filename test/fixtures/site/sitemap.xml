@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The test site server replaces {{ORIGIN}} with its own address, e.g. http://127.0.0.1:54321 -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{ORIGIN}}/</loc></url>
+  <url><loc>{{ORIGIN}}/fabric-library.html</loc><lastmod>2026-11-20</lastmod></url>
+  <url><loc>{{ORIGIN}}/tech-pack.html</loc><lastmod>2026-11-18</lastmod></url>
+  <url><loc>{{ORIGIN}}/consultants.html</loc></url>
+  <url><loc>{{ORIGIN}}/injection.html</loc></url>
+  <url><loc>{{ORIGIN}}/tech-pack.html#sharing</loc></url>
+  <url><loc>https://blog.example.org/costume-notes</loc></url>
+</urlset>
