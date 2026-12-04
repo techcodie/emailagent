@@ -52,8 +52,8 @@ describe('the app at /', () => {
     expect(approve.headers['content-security-policy']).toContain("default-src 'none'");
     expect(approve.headers['referrer-policy']).toBe('no-referrer');
     expect((await app.inject({ method: 'GET', url: '/health' })).json()).toEqual({ ok: true });
-    // Every stub plugin answers 404 for its routes until it is built.
-    expect((await app.inject({ method: 'GET', url: '/api/overview' })).statusCode).toBe(404);
+    // A built API route answers JSON and needs a session (it was a 404 stub before Home was built).
+    expect((await app.inject({ method: 'GET', url: '/api/overview' })).statusCode).toBe(401);
   });
 
   it('says plainly when the app is not built', async () => {
