@@ -5,7 +5,7 @@
  * - The server is built with tsc when dist/cli.js is missing or older than package.json.
  * - The app is built with ui/build.mjs when dist/ui/index.html is missing.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,5 +29,7 @@ if (!existsSync(join(root, 'dist', 'ui', 'index.html')) && existsSync(join(root,
   run([join(root, 'ui', 'build.mjs')], 'Building the app');
 }
 
-const server = spawnSync(node, [cli, 'serve', ...process.argv.slice(2)], { cwd: root, stdio: 'inherit' });
-process.exit(server.status ?? 0);
+// Ctrl+C and `docker stop` reach the server, which closes the database cleanly.
+const server = spawn(node, [cli, 'serve', ...process.argv.slice(2)], { cwd: root, stdio: 'inherit' });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));
+server.on('exit', (code, signal) => process.exit(code ?? (signal ? 0 : 1)));

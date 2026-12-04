@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Cron } from 'croner';
 import { ApprovalError, approvalSummary, approveCampaign, fingerprintOf, rejectCampaign, requestApproval } from './approval.js';
-import { ConfigError, describeConfig, isEmail, loadConfig, loadEnvFile, mailFromDomain, type Config } from './config.js';
+import { ConfigError, describeConfig, isEmail, loadEnvFile, mailFromDomain, type Config } from './config.js';
 import { importContacts } from './contacts/import.js';
 import { Store } from './db/store.js';
 import { previewLinks, renderEmail, sampleRecipient } from './email/render.js';
@@ -157,20 +157,6 @@ function reportError(err: unknown, command: Command): number {
   }
   errOut(describeFailure(err));
   return 1;
-}
-
-/** Loads .env (relative paths in it are read from its folder) and checks every setting. */
-function loadSettings(): Config {
-  const envFile = loadEnvFile();
-  if (envFile) process.chdir(dirname(envFile));
-  try {
-    return loadConfig();
-  } catch (err) {
-    if (err instanceof ConfigError && !envFile) {
-      throw new Error(`No .env file in ${process.cwd()}. Run "outreach init" here first, or set ENV_FILE to your settings file.`);
-    }
-    throw err;
-  }
 }
 
 /**
@@ -464,7 +450,7 @@ interface CheckLine {
 }
 
 async function check(ctx: Ctx): Promise<number> {
-  const cfg = loadSettings();
+  const { cfg } = ctx.app();
   out('Settings (secrets are never shown):');
   const settings = Object.entries(describeConfig(cfg));
   const width = Math.max(...settings.map(([k]) => k.length));
@@ -483,7 +469,10 @@ async function check(ctx: Ctx): Promise<number> {
 function featuresCheck(ctx: Ctx, cfg: Config): CheckLine[] {
   const file = display(ctx.startDir, cfg.site.featuresFile);
   if (!existsSync(cfg.site.featuresFile)) {
-    return [{ level: 'FAIL', text: `Features file ${file} not found. Copy config/features.example.yaml there and list your features.` }];
+    // Version 2: features are added in the app; the file is optional.
+    const features = featuresFromStore(ctx.app().store, cfg);
+    const live = features.filter((f) => f.status === 'live').length;
+    return [{ level: live > 0 ? 'ok' : 'warn', text: `${features.length} feature(s) in the app, ${live} live.` }];
   }
   const { features, problems } = parseFeatures(readFileSync(cfg.site.featuresFile, 'utf8'), cfg);
   if (problems.length > 0) {
