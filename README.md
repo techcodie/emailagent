@@ -27,6 +27,8 @@ From another computer the app asks for a one-time setup code. It is printed when
 - **Contacts**, **Features** and **Settings**, and **Connect to Claude** to use the app from Claude.
 - The bell shows what is new. Installed on a phone (Add to Home Screen), the app can also send notifications.
 
+Pictures of each screen, on a computer and a phone, in light and dark, are in [docs/screenshots](docs/screenshots). They show the demo data.
+
 ### On a server with Docker
 
 On a small server with Docker, point your domain at it, then:
