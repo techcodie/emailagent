@@ -5,8 +5,9 @@
 import type { NextAction, ThisWeek, ThisWeekStep, ThisWeekStepId } from '../api/contract.js';
 import { hasRole, type AuthUser } from '../auth/types.js';
 import type { Config } from '../config.js';
-import { getFeatureRecord, listFeatureRecords } from '../db/features-repo.js';
+import { getFeatureRecord, listFeatures } from '../db/features-repo.js';
 import type { Store } from '../db/store.js';
+import { unsendableReason } from '../features.js';
 import type { Runtime } from '../runtime.js';
 import type { Campaign } from '../types.js';
 import { nextCronRun } from '../util/time.js';
@@ -196,11 +197,14 @@ export function nextAction(rt: Runtime, user: AuthUser, c: Campaign | null, need
     return { kind: 'reply_inbox', label: needsReply === 1 ? 'Answer 1 reply' : `Answer ${needsReply} replies`, href: '/inbox' };
   }
   if (c && ['approved', 'sending', 'sent'].includes(c.status)) return { kind: 'none', label: 'See this email', href: email };
-  if (approver && listFeatureRecords(rt.store).every((f) => f.status !== 'live')) {
-    return { kind: 'add_features', label: 'Add your features', href: '/features' };
+  // The same test the weekly draft uses: a live feature with a picture we may use.
+  const features = approver ? listFeatures(rt.store) : [];
+  if (approver && features.every((f) => unsendableReason(f) !== null)) {
+    const live = features.some((f) => f.status === 'live');
+    return { kind: 'add_features', label: live ? 'Add a picture to a feature' : 'Add your features', href: '/features' };
   }
   if (approver && canBeEmailedCount(rt.store) === 0) return { kind: 'add_contacts', label: 'Add contacts', href: '/contacts/import' };
-  if (approver) return { kind: 'draft_now', label: 'Draft one now', href: '/emails' };
+  if (approver) return { kind: 'draft_now', label: 'Draft now', href: '/emails' };
   return { kind: 'none', label: 'See all emails', href: '/emails' };
 }
 

@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Overview, ThisWeekStep } from '../src/api/contract.js';
 import type { AuthUser } from '../src/auth/types.js';
 import { loadConfig } from '../src/config.js';
+import { saveFeature } from '../src/db/features-repo.js';
 import { campaignNumbers, recentNumbers } from '../src/home/numbers.js';
 import { buildOverview } from '../src/home/overview.js';
 import { rateView } from '../src/home/health.js';
@@ -89,6 +90,23 @@ describe('this week', () => {
     expect(o.thisWeek.nextDraftAt).toBe('2026-12-14T04:30:00.000Z');
     expect(o.thisWeek.headline).toBe('Your first weekly email will be drafted on Monday 14 Dec at 10:00.');
     expect(o.numbers.thisEmail).toBeNull();
+  });
+
+  it('offers Draft now once a live feature has a usable picture and someone can be emailed', () => {
+    const rt = runtime(new Date('2026-12-07T05:00:00.000Z'));
+    rt.store.setMeta('setup_completed_at', NOW.toISOString());
+    expect(buildOverview(rt, OWNER).thisWeek.nextAction).toMatchObject({ kind: 'add_features', label: 'Add your features' });
+    const feature = { id: 'fabric-library', name: 'Fabric library', url: 'https://www.example.com/fabrics', status: 'live' as const, audience: ['fashion'], priority: 1, angleHint: null, images: [], source: 'app' as const };
+    saveFeature(rt.store, feature, 'app (Anil)');
+    // Live, but the weekly draft cannot use it without a picture we may use.
+    expect(buildOverview(rt, OWNER).thisWeek.nextAction).toMatchObject({ kind: 'add_features', label: 'Add a picture to a feature' });
+    const picture = { id: 'a', url: 'https://www.example.com/a.png', alt: 'Fabric shelves', owner: 'Our team', license: 'owned' as const, showsPeople: false, peopleRelease: false, aiMade: false, bytes: null, confirmed: true };
+    saveFeature(rt.store, { ...feature, images: [picture] }, 'app (Anil)');
+    expect(buildOverview(rt, OWNER).thisWeek.nextAction.kind).toBe('add_contacts');
+    const { id } = rt.store.upsertContact({ email: 'priya@example.com', segment: 'fashion', name: 'Priya Shah', lastActivityAt: null });
+    rt.store.setConsent(id, { status: 'granted', method: 'form', consentedAt: '2026-11-01T04:30:00Z', proof: 'form' });
+    expect(buildOverview(rt, OWNER).thisWeek.nextAction).toEqual({ kind: 'draft_now', label: 'Draft now', href: '/emails' });
+    expect(buildOverview(rt, VIEWER).thisWeek.nextAction).toEqual({ kind: 'none', label: 'See all emails', href: '/emails' });
   });
 
   it('asks the owner to finish setting up first, and viewers only to look', () => {

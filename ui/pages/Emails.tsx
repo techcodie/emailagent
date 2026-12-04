@@ -63,7 +63,7 @@ export function DraftNowButton(props: { variant?: 'primary' | 'secondary' }) {
   };
   return (
     <Button variant={props.variant ?? 'primary'} icon="sparkles" loading={busy} onClick={() => void draft()}>
-      Draft one now
+      Draft now
     </Button>
   );
 }

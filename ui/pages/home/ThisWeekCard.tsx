@@ -15,6 +15,8 @@ export function ThisWeekCard(props: { week: ThisWeek; onChanged: () => void }) {
   const finished = week.steps.every((s) => s.state === 'done');
   const problem = week.steps.some((s) => s.state === 'problem');
   const action = week.nextAction;
+  // A new install (or a quiet week) can have its email written straight away.
+  const offerDraft = action.kind === 'draft_now' && week.emailId === null;
 
   const draftNow = async () => {
     setBusy(true);
@@ -38,7 +40,15 @@ export function ThisWeekCard(props: { week: ThisWeek; onChanged: () => void }) {
     <Card class="week-card home-span" id="this-week">
       <div class="stack-sm">
         <span class="week-eyebrow">This week</span>
-        <h2 class="week-headline">{week.headline}</h2>
+        <h2 class="week-headline">
+          {week.headline}
+          {offerDraft && (
+            <>
+              {' '}
+              <span class="week-offer">Want one now?</span>
+            </>
+          )}
+        </h2>
       </div>
       <Stepper steps={steps} current={currentIndex < 0 ? (finished ? steps.length : 0) : currentIndex} finished={finished} problem={problem} label="This week's email" />
       <div class="week-action">
