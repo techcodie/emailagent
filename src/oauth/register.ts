@@ -77,7 +77,7 @@ export function registerClient(store: Store, input: unknown, now: Date): Registr
   }
   // Only shown on the consent page: an address that is not https is left out rather than refused.
   const givenUri = textField(body, 'client_uri');
-  const clientUri = givenUri && !redirectUriProblem(givenUri) ? givenUri : null;
+  const clientUri = givenUri && !redirectUriProblem(givenUri) && givenUri.toLowerCase().startsWith('https://') ? givenUri : null;
 
   pruneUnusedClients(store, MAX_CLIENTS - 1);
   if (countClients(store) >= MAX_CLIENTS) throw new OAuthError('temporarily_unavailable', 'Too many apps are registered. Remove some in Settings, Connected apps.', 503);

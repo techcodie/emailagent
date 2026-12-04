@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { redirectUriProblem } from '../src/oauth/register.js';
+import { insertUser } from '../src/auth/users.js';
+import { MAX_CLIENTS, redirectUriProblem, registerClient } from '../src/oauth/register.js';
+import { countClients, getClient, insertClient, insertGrant, revokeGrant } from '../src/oauth/repo.js';
+import { OAuthError } from '../src/oauth/metadata.js';
 import { oauthApp, REDIRECT } from './helpers/oauth.js';
 
 beforeAll(() => {
@@ -76,5 +79,39 @@ describe('dynamic client registration (RFC 7591)', () => {
     for (let i = 0; i < 21; i += 1) codes.push((await register(app, { redirect_uris: [REDIRECT] })).statusCode);
     expect(codes.slice(0, 20).every((c) => c === 201)).toBe(true);
     expect(codes[20]).toBe(429);
+  });
+
+  it('keeps a client page address only when it is https', () => {
+    const { rt, clock } = oauthApp();
+    const uriOf = (clientUri: string) => getClient(rt.store, registerClient(rt.store, { redirect_uris: [REDIRECT], client_uri: clientUri }, clock.now).client_id)?.uri;
+    expect(uriOf('https://claude.example.net')).toBe('https://claude.example.net');
+    expect(uriOf('http://localhost:3000')).toBeNull();
+    expect(uriOf('javascript:alert(1)')).toBeNull();
+  });
+
+  it('keeps at most 500 apps: the oldest without a standing connection make room, connected ones never do', () => {
+    const { rt, clock } = oauthApp();
+    const store = rt.store;
+    const owner = insertUser(store, { name: 'Asha', email: 'asha@example.com', role: 'owner', receivesApprovals: true, passwordHash: null }, clock.now);
+    const ownerId = Number(owner.id);
+    const at = (i: number) => new Date(clock.now.getTime() - (MAX_CLIENTS - i) * 60_000).toISOString();
+    const grants: number[] = [];
+    store.db.transaction(() => {
+      for (let i = 0; i < MAX_CLIENTS; i += 1) {
+        insertClient(store, { id: `client-${i}`, secretHash: null, authMethod: 'none', name: 'Claude', uri: null, redirectUris: [REDIRECT], createdAt: at(i) });
+        grants.push(insertGrant(store, `client-${i}`, ownerId, 'outreach', new Date(at(i))));
+      }
+    })();
+    // Every app still connected: nothing may be removed to make room.
+    expect(() => registerClient(store, { redirect_uris: [REDIRECT] }, clock.now)).toThrow(OAuthError);
+    expect(countClients(store)).toBe(MAX_CLIENTS);
+
+    // Removing the oldest one in Settings makes room for exactly one more.
+    revokeGrant(store, grants[0] as number, clock.now);
+    const answer = registerClient(store, { client_name: 'Claude', redirect_uris: [REDIRECT] }, clock.now);
+    expect(getClient(store, answer.client_id)).not.toBeNull();
+    expect(getClient(store, 'client-0')).toBeNull();
+    expect(getClient(store, 'client-1')).not.toBeNull();
+    expect(countClients(store)).toBe(MAX_CLIENTS);
   });
 });

@@ -116,14 +116,18 @@ export function countClients(store: Store): number {
   return Number((store.db.prepare('SELECT COUNT(*) AS n FROM oauth_clients').get() as Row).n);
 }
 
-/** Makes room for new registrations: removes the oldest clients that never got a grant. */
+/**
+ * Makes room for new registrations: removes the oldest clients with no standing grant (never
+ * allowed, or removed in Settings). Their old grants, codes and tokens go with them.
+ */
 export function pruneUnusedClients(store: Store, keep: number): void {
   const excess = countClients(store) - keep;
   if (excess <= 0) return;
   store.db
     .prepare(
       `DELETE FROM oauth_clients WHERE id IN (
-         SELECT c.id FROM oauth_clients c WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
+         SELECT c.id FROM oauth_clients c
+         WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id AND g.revoked_at IS NULL)
          ORDER BY COALESCE(c.last_used_at, c.created_at) LIMIT ?)`,
     )
     .run(excess);
