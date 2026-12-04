@@ -1,0 +1,4 @@
+/* Settings › Notifications: the list of push kinds reads as one group, without a browser frame. */
+.notify-kinds { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.notify-kinds legend { padding: 0; margin-bottom: var(--s2); font-weight: var(--w-semibold); }
+.notify-kinds[disabled] { opacity: 0.75; }

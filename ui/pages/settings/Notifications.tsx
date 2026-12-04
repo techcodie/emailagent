@@ -10,6 +10,7 @@ import { api, ApiError, errorMessage } from '../../lib/api.js';
 import { currentPushSubscription, pushSupported, subscribeToPush, unsubscribeFromPush } from '../../lib/push.js';
 import { useApi } from '../../lib/hooks.js';
 import { useCan } from '../../lib/session.js';
+import './notifications.css';
 
 const KINDS: Array<{ kind: PushKind; label: string; help: string }> = [
   { kind: 'approval_needed', label: 'An email is waiting for your OK', help: 'Only for people who approve emails.' },
@@ -137,8 +138,8 @@ function Preferences(props: { initial: NotificationSettings; canEdit: boolean })
 
   return (
     <div class="stack">
-      <fieldset class="stack-sm" disabled={!props.canEdit}>
-        <legend class="field-label">Send a notification when</legend>
+      <fieldset class="notify-kinds" disabled={!props.canEdit}>
+        <legend>Send a notification when</legend>
         {KINDS.map((k) => (
           <Checkbox key={k.kind} label={k.label} help={k.help} checked={kinds.includes(k.kind)} onChecked={(c) => toggle(k.kind, c)} disabled={!props.canEdit} />
         ))}
