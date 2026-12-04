@@ -80,7 +80,7 @@ export function registerOAuthRoutes(app: FastifyInstance, rt: Runtime): void {
     ['/.well-known/oauth-authorization-server', () => authorizationServerMetadata(rt.cfg)],
   ];
   for (const [url, build] of metadataRoutes) {
-    app.get(url, async (_request, reply) => cors(reply).code(200).header('Cache-Control', 'public, max-age=300').type('application/json; charset=utf-8').send(build()));
+    app.get(url, async (_request, reply) => cors(reply).code(200).type('application/json; charset=utf-8').send(build()));
   }
   for (const url of [...metadataRoutes.map(([u]) => u), '/oauth/register', '/oauth/token', '/oauth/revoke']) {
     app.options(url, async (_request, reply) => cors(reply).code(204).send());

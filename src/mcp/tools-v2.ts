@@ -385,8 +385,9 @@ export function registerV2Tools(server: McpServer, ctx: ToolContext, run: ToolRu
         }
         if (!email) throw new ToolRefusal('Give an email address or a contact id.');
         // Not a contact yet: the address is still blocked, so a later import cannot email it.
-        rt.store.suppress({ email: normalizeEmail(email) }, 'manual', note ?? 'Added with Claude', ctx.actor());
-        rt.store.audit(ctx.actor(), 'suppression.add', null, { reason: 'manual' });
+        if (rt.store.suppress({ email: normalizeEmail(email) }, 'manual', note ?? 'Added with Claude', ctx.actor())) {
+          rt.store.audit(ctx.actor(), 'suppression.add', null, { reason: 'manual' });
+        }
         return { done: true, contact_id: null, standing: 'do_not_email' };
       }),
   );
