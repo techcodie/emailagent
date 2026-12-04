@@ -16,9 +16,11 @@ const STATE_MAX = 500;
 
 export type AuthorizeOutcome = { kind: 'page'; status: number; title: string; message: string } | { kind: 'redirect'; location: string };
 
+const READ_ABILITY = 'Read your updates, inbox, weekly emails and contacts';
+
 /** What the connector may do, in plain words, for the consent page and the docs. */
 export const ABILITIES: readonly string[] = [
-  'Read your updates, inbox, weekly emails and contacts',
+  READ_ABILITY,
   'Write suggested replies, and send a reply only when you confirm it',
   'Add contacts who agreed to get your emails',
   'Put someone on the Do not email list',
@@ -115,7 +117,8 @@ export function consentView(store: Store, id: string, user: AuthUser, now: Date)
     clientName: client.name,
     clientUri: client.uri,
     redirectHost: new URL(request.redirectUri).host,
-    abilities: [...ABILITIES],
+    // A viewer's connection only reads, so the page promises no more than that.
+    abilities: user.role === 'viewer' ? [READ_ABILITY] : [...ABILITIES],
     userName: user.name,
     expiresAt: request.expiresAt,
   };

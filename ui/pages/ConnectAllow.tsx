@@ -104,8 +104,10 @@ function ConsentCard(props: { view: OAuthConsentView; role: Role | undefined; re
           </Button>
         </div>
         <p class="consent-foot">
-          After you choose, you go back to <strong>{view.redirectHost}</strong>. You can remove this connection at any time in Settings,
-          Connected apps.
+          After you choose, you go back to <strong>{view.redirectHost}</strong>.{' '}
+          {props.role === 'owner'
+            ? 'You can remove this connection at any time in Settings, Connected apps.'
+            : 'The owner can remove this connection at any time in Settings, Connected apps.'}
         </p>
       </div>
     </Card>

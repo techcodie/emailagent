@@ -68,6 +68,18 @@ describe('GET /oauth/authorize', () => {
     expect((view.json() as { abilities: string[] }).abilities.length).toBeGreaterThan(3);
   });
 
+  it("promises a viewer's connection only reading", async () => {
+    const { app, rt } = oauthApp();
+    await addUser(rt, 'viewer@example.com', 'viewer', 'Ravi');
+    const { client_id } = await registerClient(app);
+    const res = await app.inject({ method: 'GET', url: authorizeUrl(client_id, pkce().challenge) });
+    const id = new URL(String(res.headers.location), BASE).searchParams.get('request') ?? '';
+    const b = await signedIn(app, 'viewer@example.com');
+    const view = await b.get(`/api/oauth/requests/${id}`);
+    expect(view.statusCode).toBe(200);
+    expect((view.json() as { abilities: string[] }).abilities).toEqual(['Read your updates, inbox, weekly emails and contacts']);
+  });
+
   it('lets a request expire after ten minutes', async () => {
     const { app, rt, clock } = oauthApp();
     await addUser(rt, 'owner@example.com', 'owner');
