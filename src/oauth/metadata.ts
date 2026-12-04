@@ -55,6 +55,8 @@ export function authorizationServerMetadata(cfg: Config): Record<string, unknown
     token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     scopes_supported: [OAUTH_SCOPE],
+    // The answer on the return address carries `iss` (RFC 9207), so a client can tell servers apart.
+    authorization_response_iss_parameter_supported: true,
     service_documentation: `${base}/connect`,
   };
 }
