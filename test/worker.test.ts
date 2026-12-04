@@ -413,7 +413,7 @@ describe('automatic pauses', () => {
 
     expect(await s.tick(minutes(TUESDAY, 30))).toEqual({ stopped: true, campaigns: [] });
     expect(s.store.sendingStopped().reason).toBe(
-      `Campaign ${s.campaign.id} (sent), after its last email: hard bounces reached 33.3% of emails sent (1 of 3); the limit is 2.0%`,
+      `Weekly email ${s.campaign.id}, after its last email: hard bounces reached 33.3% of emails sent (1 of 3); the limit is 2.0%`,
     );
     const alert = s.teamMail().at(-1);
     expect(alert?.subject).toBe('[emailagent] All sending stopped');

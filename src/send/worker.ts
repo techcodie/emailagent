@@ -587,7 +587,8 @@ function lateLimit(tick: Tick, campaign: Campaign): { reason: string; complaints
   if (sent <= 0) return null;
   const complaints = stats.complaints - base.complaints;
   const bounces = stats.hardBounces - base.hardBounces;
-  const what = `Campaign ${campaign.id} (${campaign.status}), after its last email`;
+  // Plain words: this reason is shown to the owner in the app's banner and timeline.
+  const what = `Weekly email ${campaign.id}, after its last email`;
   if (stats.complaints > reviewed.complaints && complaints / sent >= rules.complaintPauseRate) {
     const reason = `${what}: complaints reached ${percent(complaints / sent, 2)} of emails sent (${complaints} of ${sent}); the limit is ${percent(rules.complaintPauseRate, 2)}`;
     return { reason, complaints: true };
