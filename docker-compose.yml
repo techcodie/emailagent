@@ -1,0 +1,36 @@
+# The app behind Caddy, which gets and renews the https certificate for your domain by itself.
+# Start with:  DOMAIN=outreach.example.com docker compose up -d
+# The one-time setup code is in:  docker compose logs app
+services:
+  app:
+    build: .
+    image: emailagent:2
+    restart: unless-stopped
+    environment:
+      PUBLIC_BASE_URL: https://${DOMAIN:?Set DOMAIN first, for example DOMAIN=outreach.example.com}
+    volumes:
+      - data:/data
+    # No published port: only Caddy talks to the app.
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN first, for example DOMAIN=outreach.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  data:
+  caddy_data:
+  caddy_config:
