@@ -114,6 +114,15 @@ describe('fetching the mailbox', () => {
     expect(item).toMatchObject({ label: 'interested', needsReply: true, messageCount: 3 });
   });
 
+  it('does not keep mail from a person whose details were erased', async () => {
+    const { rt, mailbox } = inboxSetup();
+    rt.store.eraseContact('meera@example.net', 'app (Anil)');
+    mailbox.deliver(rawReply({ text: 'Tell me more' }), NOW);
+    const r = await checkMailboxNow(rt);
+    expect(r.newMessages).toBe(0);
+    expect(count(rt, 'SELECT COUNT(*) AS n FROM mail_threads')).toBe(0);
+  });
+
   it('is off in demo mode and when no inbox is set up', async () => {
     const { rt, mailbox } = inboxSetup({ env: { IMAP_HOST: '' } });
     mailbox.deliver(rawReply({}), NOW);

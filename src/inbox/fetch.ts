@@ -108,6 +108,8 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
   }
   const match = matchIncoming(store, mail);
   if (!match) return 'dropped';
+  // The person's details were erased: their mail is not kept again.
+  if (match.kind === 'campaign' && !match.contact) return 'dropped';
   const at = (mail.date && !Number.isNaN(mail.date.getTime()) ? mail.date : raw.internalDate).toISOString();
   const placed = placeInThread(rt, match, mail, at);
   const thread = getThreadRow(store, placed.threadId);
@@ -198,7 +200,7 @@ function placeInThread(rt: Runtime, match: MailMatch, mail: ParsedIncoming, at: 
     const existing = findCampaignThread(store, r.email, r.campaignId);
     if (existing !== null) return { threadId: existing, created: false };
     const campaign = store.getCampaign(r.campaignId);
-    const threadId = createThread(store, { contactId: match.contact?.id ?? r.contactId, contactEmail: r.email, campaignId: r.campaignId, subject: campaign?.subject ?? mail.subject, at });
+    const threadId = createThread(store, { contactId: match.contact?.id ?? null, contactEmail: r.email, campaignId: r.campaignId, subject: campaign?.subject ?? mail.subject, at });
     if (campaign) insertCampaignMessage(rt, threadId, campaign, r);
     return { threadId, created: true };
   }
