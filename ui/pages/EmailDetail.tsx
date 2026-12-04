@@ -56,8 +56,26 @@ function Actions(props: { detail: EmailDetail; onDetail: (d: EmailDetail) => voi
     }
   };
 
+  const askApprovers = async () => {
+    setTesting(true);
+    try {
+      const result = await api('POST /api/emails/:id/request-approval', { params: { id } });
+      toast.good(result.sentTo === 1 ? 'Sent to 1 approver to look at.' : `Sent to ${result.sentTo} approvers to look at.`);
+      props.onDetail(await api('GET /api/emails/:id', { params: { id } }));
+    } catch (err) {
+      toast.problem(errorMessage(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
   return (
     <>
+      {detail.can.requestApproval && (
+        <Button variant="secondary" icon="mail" loading={testing} onClick={() => void askApprovers()}>
+          Ask the approvers by email
+        </Button>
+      )}
       {detail.can.testSend && (
         <Button variant="secondary" icon="send" loading={testing} onClick={() => void testSend()}>
           Send a test to me
