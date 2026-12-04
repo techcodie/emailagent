@@ -2,11 +2,12 @@
 /**
  * `npm start`: builds what is missing, then runs the server. No file editing is needed first:
  * settings are made in the app, and a missing token secret is created in the data folder.
- * - The server is built with tsc when dist/cli.js is missing or older than package.json.
- * - The app is built with ui/build.mjs when dist/ui/index.html is missing.
+ * - The server is built with tsc when dist/cli.js is missing or older than package.json or src/.
+ * - The app is built with ui/build.mjs when dist/ui/index.html is missing or older than ui/.
+ * So after getting a new version (git pull), npm start never runs the old code.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,10 +23,27 @@ function run(args, what) {
   }
 }
 
+/** The newest change time of any file under `dir` (0 when it is missing, as in a Docker image). */
+function newest(dir) {
+  if (!existsSync(dir)) return 0;
+  let latest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    latest = Math.max(latest, entry.isDirectory() ? newest(full) : statSync(full).mtimeMs);
+  }
+  return latest;
+}
+
+/** When `file` was built (0 when it is missing). */
+function builtAt(file) {
+  return existsSync(file) ? statSync(file).mtimeMs : 0;
+}
+
 const cli = join(root, 'dist', 'cli.js');
-const stale = !existsSync(cli) || statSync(cli).mtimeMs < statSync(join(root, 'package.json')).mtimeMs;
-if (stale) run([join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.build.json'], 'Building the server');
-if (!existsSync(join(root, 'dist', 'ui', 'index.html')) && existsSync(join(root, 'ui', 'build.mjs'))) {
+if (builtAt(cli) < Math.max(statSync(join(root, 'package.json')).mtimeMs, newest(join(root, 'src')))) {
+  run([join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.build.json'], 'Building the server');
+}
+if (existsSync(join(root, 'ui', 'build.mjs')) && builtAt(join(root, 'dist', 'ui', 'index.html')) < newest(join(root, 'ui'))) {
   run([join(root, 'ui', 'build.mjs')], 'Building the app');
 }
 

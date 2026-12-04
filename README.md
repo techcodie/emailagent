@@ -15,7 +15,7 @@ npm start
 
 Then open the address it prints, usually <http://localhost:8787>. The first screen sets up your company in a few minutes: your account, your website, your email account, Claude, who approves and when to send. You can skip any step and come back later. To look around first, choose **Look around with demo data**: an invented costume company with emails, replies and numbers, and nothing is really sent. **Remove demo data** clears it again.
 
-`npm start` builds the server and the app the first time. It keeps everything in the `data` folder: the database, a secret key it makes for itself, and emails saved as files while you try it out.
+`npm start` builds the server and the app the first time, and again after you get a new version (run `npm install` first if it asks). It keeps everything in the `data` folder: the database, a secret key it makes for itself, and emails saved as files while you try it out.
 
 From another computer the app asks for a one-time setup code. It is printed when the server starts, and kept in `data/setup-code.txt`.
 
