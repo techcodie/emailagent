@@ -179,7 +179,8 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
   if (!auto) {
     publishUpdate(store, {
       kind: 'reply.received',
-      title: `Reply from ${who ?? 'a contact'}: ${LABEL_WORDS[label]}`,
+      // "Reply from Meera: interested"; a reply with no clearer label is just "Reply from Meera".
+      title: label === 'other' ? `Reply from ${who ?? 'a contact'}` : `Reply from ${who ?? 'a contact'}: ${LABEL_WORDS[label]}`,
       body: summary,
       tone: label === 'interested' || label === 'wants_call' ? 'good' : label === 'question' ? 'attention' : 'neutral',
       href: `/inbox/${thread.id}`,
