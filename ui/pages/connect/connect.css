@@ -1,0 +1,104 @@
+/* Connect to Claude: the address, three steps with drawings, status, examples; and the consent page. */
+
+.connect-hero { display: flex; flex-direction: column; gap: var(--s3); }
+.connect-hero .copy-field code { font-size: var(--t2); }
+/* The whole address stays visible on a phone, so it can be checked before pasting. */
+.connect-page .copy-field code { white-space: normal; overflow-wrap: anywhere; }
+.connect-status { display: flex; align-items: center; gap: var(--s2); font-size: var(--t2); color: var(--text-2); }
+.connect-status strong { color: var(--text); font-weight: var(--w-semibold); }
+.connect-status-dot { width: 10px; height: 10px; border-radius: var(--r-full); background: var(--gray-300); flex: none; }
+.connect-status-dot.is-on { background: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 18%, transparent); }
+
+.connect-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.connect-step { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r2); box-shadow: var(--shadow-1); }
+.connect-step-head { display: flex; align-items: flex-start; gap: var(--s3); }
+.connect-step-num {
+  flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-full);
+  background: var(--brand-fill); color: var(--on-brand); font-size: var(--t1); font-weight: var(--w-bold);
+}
+.connect-step h3 { font-size: var(--t2); font-weight: var(--w-semibold); line-height: 1.35; margin: 3px 0 0; }
+.connect-step p { margin: 0; font-size: var(--t1); color: var(--text-2); }
+.connect-drawing { width: 100%; height: auto; display: block; border-radius: var(--r1); background: var(--surface-sunken); }
+.connect-step .connect-drawing { order: -1; }
+.connect-step-body { display: flex; flex-direction: column; gap: var(--s2); }
+
+/* Drawing parts */
+.connect-drawing .d-window { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
+.connect-drawing .d-bar { fill: var(--surface-2); }
+.connect-drawing .d-dot { fill: var(--gray-300); }
+.connect-drawing .d-side { fill: var(--surface-2); }
+.connect-drawing .d-line { fill: var(--gray-200); }
+.connect-drawing .d-strong { fill: var(--gray-400); }
+.connect-drawing .d-card { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.2; }
+.connect-drawing .d-field { fill: var(--surface); stroke: var(--brand); stroke-width: 1.6; }
+.connect-drawing .d-pick { fill: var(--brand-soft); }
+.connect-drawing .d-pick-text { fill: var(--brand); }
+.connect-drawing .d-accent { fill: var(--brand); }
+.connect-drawing .d-muted { fill: var(--gray-200); }
+.connect-drawing .d-caret { fill: var(--text); }
+.connect-drawing .d-button { fill: var(--brand-fill); }
+.connect-drawing .d-button-text { fill: var(--on-brand); opacity: 0.9; }
+.connect-drawing .d-ghost { fill: none; stroke: var(--border-strong); stroke-width: 1.2; }
+.connect-drawing .d-check { fill: none; stroke: var(--on-brand); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme="dark"] .connect-drawing .d-line { fill: var(--gray-700); }
+:root[data-theme="dark"] .connect-drawing .d-muted { fill: var(--gray-700); }
+:root[data-theme="dark"] .connect-drawing .d-strong { fill: var(--gray-500); }
+:root[data-theme="dark"] .connect-drawing .d-dot { fill: var(--gray-600); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .connect-drawing .d-line { fill: var(--gray-700); }
+  :root:not([data-theme="light"]) .connect-drawing .d-muted { fill: var(--gray-700); }
+  :root:not([data-theme="light"]) .connect-drawing .d-strong { fill: var(--gray-500); }
+  :root:not([data-theme="light"]) .connect-drawing .d-dot { fill: var(--gray-600); }
+}
+
+.connect-examples { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; }
+.connect-examples li {
+  padding: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--brand-soft); color: var(--text);
+  font-size: var(--t1); line-height: 1.35;
+}
+.connect-examples li::before { content: "\201C"; color: var(--brand-strong); margin-right: 1px; }
+.connect-examples li::after { content: "\201D"; color: var(--brand-strong); margin-left: 1px; }
+
+.connect-never { display: flex; gap: var(--s3); align-items: flex-start; font-size: var(--t2); color: var(--text-2); }
+.connect-never .icon { color: var(--brand-strong); flex: none; margin-top: 2px; }
+
+/* Consent page */
+.consent { display: flex; flex-direction: column; gap: var(--s5); }
+.consent-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s3); }
+.consent-pair { display: flex; align-items: center; gap: var(--s3); }
+.consent-logo {
+  width: 48px; height: 48px; border-radius: var(--r2); display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-strong); border: 1px solid var(--border);
+}
+.consent-link { color: var(--text-3); }
+.consent-head h1 { font-size: var(--t5); line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+.consent-head p { margin: 0; color: var(--text-2); }
+.consent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.consent-list li { display: flex; gap: var(--s3); align-items: flex-start; font-size: var(--t2); line-height: var(--lh); }
+.consent-list .icon { flex: none; margin-top: 2px; }
+.consent-list.can .icon { color: var(--good); }
+.consent-list.never .icon { color: var(--problem); }
+.consent-section-title { font-size: var(--t1); font-weight: var(--w-semibold); color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--s2); }
+.consent-actions { display: flex; flex-direction: column-reverse; gap: var(--s2); }
+.consent-foot { font-size: var(--t1); color: var(--text-3); text-align: center; margin: 0; }
+@media (min-width: 520px) {
+  .consent-actions { flex-direction: row; justify-content: flex-end; }
+  .consent-actions .btn { min-width: 140px; }
+}
+
+/* Connected apps (Settings) */
+.apps-row-meta { font-size: var(--t1); color: var(--text-2); }
+
+@media (max-width: 899px) {
+  .connect-steps { grid-template-columns: 1fr; gap: var(--s3); }
+  .connect-step { flex-direction: row; align-items: center; }
+  .connect-step-body { flex: 1 1 auto; min-width: 0; }
+  .connect-step .connect-drawing { width: 112px; flex: none; order: 1; }
+}
+@media (max-width: 480px) {
+  .connect-step .connect-drawing { width: 84px; }
+  .connect-step h3 { font-size: var(--t1); }
+}
+
+/* The two cards side by side keep their own height. */
+.connect-grid { align-items: start; }

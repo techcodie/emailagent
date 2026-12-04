@@ -1,15 +1,181 @@
 /**
- * Connect to Claude. Stub page (owner: claude-connect); the owner replaces the body and keeps the default export.
+ * Connect to Claude: the address to paste, three steps with drawings, whether Claude has connected
+ * (checked every 15 seconds, so the line changes soon after the person presses Allow), example
+ * requests, and the line for Claude Code.
  */
-import { EmptyState, PageHeader } from '../components/index.js';
+import type { ConnectView } from '../../src/api/contract.js';
+import { Banner, Button, Card, CopyField, EmptyState, Icon, PageHeader, Skeleton } from '../components/index.js';
+import { formatRelative } from '../lib/format.js';
+import { useApi, usePoll } from '../lib/hooks.js';
+import { useCan } from '../lib/session.js';
+import { DrawingAllow, DrawingPaste, DrawingSettings } from './connect/Drawings.js';
+import './connect/connect.css';
+
+const STEPS = [
+  {
+    title: 'In Claude, open Settings → Connectors',
+    text: 'Use Claude on the web or the desktop app. Once added, it works in the Claude phone app too.',
+    Drawing: DrawingSettings,
+  },
+  {
+    title: 'Add custom connector and paste the address',
+    text: 'Give it a name you will recognise, such as "Outreach", and paste the address from above.',
+    Drawing: DrawingPaste,
+  },
+  {
+    title: 'Press Connect, sign in here and press Allow',
+    text: 'Claude opens this app. Sign in if asked, check what Claude may do, and press Allow.',
+    Drawing: DrawingAllow,
+  },
+] as const;
+
+function StatusLine(props: { view: ConnectView }) {
+  const { lastConnectedAt, lastClientName, apps } = props.view;
+  const on = apps.length > 0 && lastConnectedAt !== null;
+  return (
+    <p class="connect-status" role="status">
+      <span class={`connect-status-dot ${on ? 'is-on' : ''}`} aria-hidden="true" />
+      {on && lastConnectedAt ? (
+        <span>
+          <strong>{lastClientName ?? 'Claude'}</strong> last connected {formatRelative(lastConnectedAt)}
+        </span>
+      ) : (
+        <span>Not connected yet</span>
+      )}
+    </p>
+  );
+}
+
+function AppsCard(props: { view: ConnectView; canManage: boolean }) {
+  const { apps } = props.view;
+  return (
+    <Card
+      title="Connected apps"
+      actions={
+        props.canManage && apps.length > 0 ? (
+          <Button size="sm" variant="quiet" href="/settings/connected-apps">
+            Manage
+          </Button>
+        ) : undefined
+      }
+    >
+      {apps.length === 0 ? (
+        <p class="muted">None yet. After you press Allow in step 3, Claude shows here.</p>
+      ) : (
+        <ul class="stack-sm" aria-label="Connected apps">
+          {apps.map((app) => (
+            <li key={app.id} class="row-between">
+              <span>
+                <strong>{app.clientName}</strong>
+                <span class="muted"> · allowed by {app.userName}</span>
+              </span>
+              <span class="subtle">{app.lastUsedAt ? `Used ${formatRelative(app.lastUsedAt)}` : 'Not used yet'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 export default function Page(_props: { params: Record<string, string> }) {
+  const { data, error, reload } = useApi('GET /api/connect');
+  const isOwner = useCan('owner');
+  usePoll(() => reload(), 15_000);
+
+  if (error && !data) {
+    return (
+      <>
+        <PageHeader title="Connect to Claude" />
+        <EmptyState icon="alert" title="This page could not load" actions={<Button onClick={() => void reload()}>Try again</Button>}>
+          {error.message}
+        </EmptyState>
+      </>
+    );
+  }
+
   return (
     <>
-      <PageHeader title="Connect to Claude" description="Ask Claude about your outreach from your phone or computer." />
-      <EmptyState icon="plug" title="Coming soon">
-        This page is being built. Everything else keeps working in the meantime.
-      </EmptyState>
+      <PageHeader
+        title="Connect to Claude"
+        description="Ask Claude about your weekly emails, replies and contacts, from your phone or computer. Set it up once; it takes about a minute."
+      />
+      {!data ? (
+        <div class="stack-lg" aria-busy="true">
+          <Skeleton block />
+          <Skeleton block />
+        </div>
+      ) : (
+        <div class="stack-lg connect-page">
+          {data.reachable === 'local_only' && (
+            <Banner tone="attention" inline icon="globe">
+              Claude on the web and phone needs this app on a public https address; see the server guide. Claude Code on this
+              computer works now.
+            </Banner>
+          )}
+
+          <Card>
+            <div class="connect-hero">
+              <h2 class="visually-hidden">Your connector address</h2>
+              <StatusLine view={data} />
+              <CopyField value={data.mcpUrl} label="Connector address" />
+              <p class="subtle">The address is safe to paste into Claude: nothing works until someone on your team signs in and presses Allow.</p>
+            </div>
+          </Card>
+
+          <section aria-labelledby="connect-steps-title">
+            <h2 id="connect-steps-title" class="visually-hidden">
+              Three steps
+            </h2>
+            <ol class="connect-steps">
+              {STEPS.map((step, i) => (
+                <li class="connect-step" key={step.title}>
+                  <div class="connect-step-body">
+                    <div class="connect-step-head">
+                      <span class="connect-step-num" aria-hidden="true">
+                        {i + 1}
+                      </span>
+                      <h3>
+                        <span class="visually-hidden">Step {i + 1}: </span>
+                        {step.title}
+                      </h3>
+                    </div>
+                    <p>{step.text}</p>
+                  </div>
+                  <step.Drawing />
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <div class="grid-2 connect-grid">
+            <Card title="Things to ask">
+              <div class="stack">
+                <ul class="connect-examples">
+                  {data.examples.map((example) => (
+                    <li key={example}>{example}</li>
+                  ))}
+                </ul>
+                <p class="connect-never">
+                  <Icon name="shield" />
+                  <span>
+                    Claude never approves a weekly email, switches sending back on or changes your settings, and it sends a reply only
+                    when you tell it to. Those stay with you, here.
+                  </span>
+                </p>
+              </div>
+            </Card>
+            <AppsCard view={data} canManage={isOwner} />
+          </div>
+
+          <Card title="Using Claude Code?">
+            <div class="stack-sm">
+              <p class="muted">Run this once in a terminal. Then type /mcp in Claude Code and choose “outreach” to sign in.</p>
+              <CopyField value={data.claudeCodeCommand} label="Claude Code command" />
+            </div>
+          </Card>
+        </div>
+      )}
     </>
   );
 }
