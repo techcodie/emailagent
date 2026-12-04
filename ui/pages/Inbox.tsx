@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { InboxFilter, InboxPage, ThreadDetail, ThreadListItem } from '../../src/api/contract.js';
 import { PageHeader } from '../components/index.js';
 import { api, errorMessage } from '../lib/api.js';
-import { useDocumentTitle, useHotkeys, useIsDesktop, usePoll } from '../lib/hooks.js';
+import { announceInboxCount, useDocumentTitle, useHotkeys, useIsDesktop, usePoll } from '../lib/hooks.js';
 import { navigate, useQueryParam } from '../lib/router.js';
 import { useCan, useSession } from '../lib/session.js';
 import { FILTER_TABS, ThreadList, threadHref } from './inbox/ThreadList.js';
@@ -45,6 +45,7 @@ export default function Page(props: { params: Record<string, string> }) {
       const next = await api('GET /api/inbox', { query: { filter, ...(q ? { q } : {}) } });
       setPage(next);
       setItems(next.items);
+      announceInboxCount(next.counts.needs_reply);
       // A new message in the open conversation shows up without reopening it.
       const open = openRef.current;
       const fresh = open ? next.items.find((t) => t.id === open.id) : undefined;

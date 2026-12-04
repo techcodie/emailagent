@@ -149,3 +149,23 @@ export function useHotkeys(bindings: Record<string, (event: KeyboardEvent) => vo
     };
   }, [enabled]);
 }
+
+/**
+ * The Inbox page tells the menu badge the new "needs a reply" count as soon as it has it (after a
+ * Send or Mark done), so the badge never disagrees with the page until the next poll.
+ */
+const INBOX_COUNT_EVENT = 'outreach:inbox-count';
+
+export function announceInboxCount(count: number): void {
+  window.dispatchEvent(new CustomEvent<number>(INBOX_COUNT_EVENT, { detail: count }));
+}
+
+export function useInboxCountAnnouncements(onCount: (count: number) => void): void {
+  useEffect(() => {
+    const handler = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === 'number') onCount(event.detail);
+    };
+    window.addEventListener(INBOX_COUNT_EVENT, handler);
+    return () => window.removeEventListener(INBOX_COUNT_EVENT, handler);
+  }, [onCount]);
+}

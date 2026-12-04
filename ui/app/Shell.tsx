@@ -7,7 +7,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hoo
 import type { Role } from '../../src/api/contract.js';
 import { Avatar, Badge, Banner, Button, ConfirmDialog, Icon, KeyHint, List, ListRow, Modal, NotificationBell, useFocusTrap, useToast, type IconName } from '../components/index.js';
 import { api } from '../lib/api.js';
-import { useHotkeys, usePoll } from '../lib/hooks.js';
+import { useHotkeys, useInboxCountAnnouncements, usePoll } from '../lib/hooks.js';
 import { Link, navigate } from '../lib/router.js';
 import { roleAtLeast, useSession } from '../lib/session.js';
 import type { NavKey, RouteDef } from './routes.js';
@@ -93,6 +93,7 @@ function useInboxCount(enabled: boolean): number {
     if (enabled) void load();
   }, [enabled, load]);
   usePoll(load, 120_000, enabled);
+  useInboxCountAnnouncements(setCount);
   return count;
 }
 
