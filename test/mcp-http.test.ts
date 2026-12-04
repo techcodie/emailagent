@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadDetail, ThreadListItem } from '../src/api/contract.js';
 import { setUserActive } from '../src/auth/users.js';
-import { getThread, sendReply } from '../src/inbox/service.js';
+import { getThread, listThreads, sendReply } from '../src/inbox/service.js';
 import { MCP_TOOLS } from '../src/mcp.js';
 import { UNTRUSTED_NOTICE, V2_TOOLS } from '../src/mcp/tools-v2.js';
 import { addUser } from './helpers/app.js';
@@ -254,4 +254,61 @@ describe('/mcp tools', () => {
     const row = t.rt.store.db.prepare("SELECT actor FROM audit_log WHERE action = 'sending.stop_all'").get() as { actor: string };
     expect(row.actor).toBe('claude (Claude) for Asha');
   });
+
+  it('wraps subjects, snippets and summaries in the inbox list as untrusted', async () => {
+    const t = oauthApp();
+    await addUser(t.rt, 'viewer@example.com', 'viewer');
+    vi.mocked(listThreads).mockReturnValue({
+      items: [THREAD],
+      nextCursor: null,
+      counts: { needs_reply: 1, interested: 0, all: 1, done: 0 },
+      mailbox: { mode: 'off', connected: false, failing: false, lastCheckAt: null, lastOkAt: null, nextCheckAt: null, message: null },
+    });
+    const client = await mcpClient(t.app, (await connectedClient(t.app, 'viewer@example.com')).tokens.access_token);
+    const inbox = await callJson(client, 'list_inbox', {});
+    expect(inbox.isError).toBe(false);
+    const thread = (inbox.json as { threads: Array<Record<string, unknown>> }).threads[0] ?? {};
+    for (const field of ['subject', 'snippet', 'summary']) expect(thread[field]).toEqual({ untrusted: { notice: UNTRUSTED_NOTICE, text: THREAD[field as 'subject' | 'snippet' | 'summary'] } });
+    expect(thread.contact_name).toBe('Meera');
+    expect(vi.mocked(listThreads)).toHaveBeenCalledWith(expect.anything(), { filter: 'needs_reply', limit: 20 });
+  });
+
+  it('puts an address on Do not email, even one that is not a contact yet; a viewer cannot', async () => {
+    const t = oauthApp();
+    await addUser(t.rt, 'owner@example.com', 'owner', 'Anil');
+    await addUser(t.rt, 'viewer@example.com', 'viewer', 'Vik');
+    const viewer = await mcpClient(t.app, (await connectedClient(t.app, 'viewer@example.com')).tokens.access_token);
+    expect((await callJson(viewer, 'mark_do_not_email', { email: 'stranger@example.com' })).isError).toBe(true);
+    expect(t.rt.store.isSuppressed('stranger@example.com')).toBe(false);
+    const owner = await mcpClient(t.app, (await connectedClient(t.app, 'owner@example.com')).tokens.access_token);
+    const done = await callJson(owner, 'mark_do_not_email', { email: 'Stranger@Example.com', note: 'Asked on the phone' });
+    expect(done.isError).toBe(false);
+    expect(t.rt.store.isSuppressed('stranger@example.com')).toBe(true);
+  });
+
+  it('adds a contact only with a consent record', async () => {
+    const t = oauthApp();
+    await addUser(t.rt, 'owner@example.com', 'owner', 'Anil');
+    const client = await mcpClient(t.app, (await connectedClient(t.app, 'owner@example.com')).tokens.access_token);
+    const without = await callJson(client, 'add_contact', { email: 'priya@example.org', name: 'Priya', segment: 'fashion' });
+    expect(without.isError).toBe(true);
+    expect(t.rt.store.getContactByEmail('priya@example.org')).toBeNull();
+    const future = await callJson(client, 'add_contact', {
+      email: 'priya@example.org',
+      segment: 'fashion',
+      consent: { method: 'form', at: '2030-01-01T00:00:00.000Z', proof: 'Trade fair signup sheet' },
+    });
+    expect(future.isError).toBe(true);
+    const added = await callJson(client, 'add_contact', {
+      email: 'priya@example.org',
+      name: 'Priya',
+      segment: 'fashion',
+      consent: { method: 'form', at: '2026-12-01T10:00:00.000Z', proof: 'Trade fair signup sheet, 1 Dec 2026', where: 'Trade fair stall' },
+    });
+    expect(added.isError).toBe(false);
+    expect(added.json).toMatchObject({ added: true, contact: { email: 'priya@example.org', standing: 'can_email' } });
+    const audit = t.rt.store.db.prepare("SELECT actor FROM audit_log WHERE action = 'contact.add'").get() as { actor: string };
+    expect(audit.actor).toBe('claude (Claude) for Anil');
+  });
 });
+
