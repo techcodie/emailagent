@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createTransport as createMailer, type SendMailOptions, type Transporter } from 'nodemailer';
@@ -45,7 +45,7 @@ const ADDRESS_RE = /[^\s<>()[\]",;:@]+@[^\s<>()[\]",;:@]+/g;
 export function createTransport(cfg: Config): Transport {
   if (cfg.mail.transport === 'smtp') {
     if (!cfg.mail.smtpUrl) throw new Error('SMTP_URL is required when MAIL_TRANSPORT=smtp');
-    return new SmtpTransport(cfg.mail.smtpUrl);
+    return new SmtpTransport(cfg.mail.smtpUrl, cfg.mail.requireTls);
   }
   return new FileTransport(cfg.mail.outboxDir);
 }
@@ -65,7 +65,8 @@ export class MemoryTransport implements Transport {
     if (this.failure) throw this.failure;
     this.sent.push({ ...message, headers: { ...message.headers } });
     this.counter += 1;
-    return { messageId: `${this.counter}.${randomBytes(6).toString('hex')}@memory.invalid` };
+    const given = headerValue(message.headers, 'Message-ID');
+    return { messageId: given ? bareMessageId(given) : `${this.counter}.${randomBytes(6).toString('hex')}@memory.invalid` };
   }
 }
 
@@ -115,7 +116,7 @@ class SmtpTransport implements Transport {
   readonly name = 'smtp';
   private readonly mailer: Transporter;
 
-  constructor(smtpUrl: string) {
+  constructor(smtpUrl: string, requireTls: boolean) {
     // The URL holds the password: it is passed to nodemailer and never logged.
     // Timeouts are well under the worker's 2-minute send lease, so a stuck server cannot
     // hold a send open long enough for a second worker to take over (nodemailer waits 10 minutes by default).
@@ -126,13 +127,16 @@ class SmtpTransport implements Transport {
       connectionTimeout: 30_000,
       greetingTimeout: 30_000,
       socketTimeout: 60_000,
+      // smtp:// must upgrade with STARTTLS: a password is never sent in the clear.
+      requireTLS: requireTls,
     });
   }
 
   async send(message: OutgoingMessage): Promise<SendResult> {
     try {
-      const info = await this.mailer.sendMail(mailOptions(message));
-      return { messageId: bareMessageId(String(info.messageId ?? '')) };
+      const options = mailOptions(message);
+      const info = await this.mailer.sendMail(options);
+      return { messageId: bareMessageId(String(info.messageId ?? options.messageId ?? '')) };
     } catch (err) {
       throw toTransportError(err);
     }
@@ -165,10 +169,29 @@ class FileTransport implements Transport {
   }
 }
 
+/**
+ * Every email carries a Message-ID we chose: the one in `headers` when the caller set it (an inbox
+ * reply), else `<uuid@mail-from-domain>`. It is stored, so replies can be matched to what we sent.
+ */
+export function messageIdFor(message: OutgoingMessage): string {
+  const given = headerValue(message.headers, 'Message-ID');
+  if (given) return `<${bareMessageId(given)}>`;
+  const address = /<([^<>]+)>\s*$/.exec(message.from)?.[1] ?? message.from;
+  const domain = address.slice(address.lastIndexOf('@') + 1).trim().toLowerCase();
+  return `<${randomUUID()}@${/^[a-z0-9.-]+$/.test(domain) && domain.includes('.') ? domain : 'localhost'}>`;
+}
+
+function headerValue(headers: Record<string, string>, name: string): string | null {
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) if (key.toLowerCase() === wanted && value.trim()) return value.trim();
+  return null;
+}
+
 function mailOptions(message: OutgoingMessage): SendMailOptions {
   const options: SendMailOptions = {
     from: message.from,
     to: message.to,
+    messageId: messageIdFor(message),
     subject: message.subject.replace(/[\r\n]+/g, ' ').trim(),
     text: message.text,
     headers: cleanHeaders(message.headers),
@@ -185,6 +208,8 @@ function cleanHeaders(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
     if (!/^[A-Za-z0-9-]+$/.test(key)) continue;
+    // Set through `messageId`, so nodemailer writes it once.
+    if (key.toLowerCase() === 'message-id') continue;
     out[key] = value.replace(/[\r\n]+/g, ' ').trim();
   }
   return out;

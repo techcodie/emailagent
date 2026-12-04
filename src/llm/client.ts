@@ -17,7 +17,7 @@ export interface LlmUsage {
   cacheWriteTokens: number;
 }
 
-export type LlmStep = 'facts' | 'write' | 'qa';
+export type LlmStep = 'facts' | 'write' | 'qa' | 'triage' | 'discover';
 
 export interface LlmJsonRequest<T> {
   step: LlmStep;
@@ -285,5 +285,6 @@ export async function callJson<T>(llm: LlmClient, req: LlmJsonRequest<T>, ctx: S
 /** The configured AI client, or null when LLM_PROVIDER=offline (the template writer is used instead). */
 export function createLlmClient(cfg: Config): LlmClient | null {
   if (cfg.llm.provider === 'offline') return null;
-  return new AnthropicLlm();
+  // A key saved in the app wins; without one the SDK looks for its own credentials, as before.
+  return new AnthropicLlm(undefined, cfg.llm.apiKey);
 }

@@ -23,7 +23,13 @@ import { verifyToken } from '../util/crypto.js';
 import { log } from '../util/log.js';
 import { formatLocal, nextCronRun } from '../util/time.js';
 import { handleSnsMessage } from '../webhooks/ses.js';
+import { parseCookies, PRE_COOKIE, readSession, SESSION_COOKIE } from '../auth/sessions.js';
+import { csrfToken, csrfMatches } from '../auth/csrf.js';
+import { createRuntime, type Runtime } from '../runtime.js';
+import { createApiContext, errorBody, MinuteLimiter, sendApiError, setRequestState } from './api/context.js';
+import { API_PLUGINS } from './api/index.js';
 import * as pages from './pages.js';
+import { isAppRequest, registerSpa, serveAppPage } from './spa.js';
 
 export interface ServerDeps {
   store: Store;
@@ -35,7 +41,50 @@ export interface ServerDeps {
   sns?: { fetchCert?: (url: string) => Promise<string>; confirm?: (subscribeUrl: string) => Promise<void> };
   /** Requests a minute per IP address on the token and admin pages (default 60). */
   rateLimitPerMinute?: number;
+  /** Version 2: the runtime behind the app and the API; made from the fields above when absent. */
+  runtime?: Runtime;
+  /** Where the built app lives (tests point it at a scratch folder). */
+  uiDir?: string;
+  /** Requests a minute per IP address on /api (default 300). */
+  apiRateLimitPerMinute?: number;
 }
+
+/** Server deps that read the runtime on every use, so the version 1 pages follow saved settings. */
+export function serverDepsFromRuntime(rt: Runtime, extra: Partial<ServerDeps> = {}): ServerDeps {
+  return {
+    ...extra,
+    runtime: rt,
+    get store() {
+      return rt.store;
+    },
+    get cfg() {
+      return rt.cfg;
+    },
+    get transport() {
+      return rt.transport;
+    },
+    get llm() {
+      return rt.llm;
+    },
+    now: () => rt.now(),
+  };
+}
+
+/** The app's policy: its own scripts, styles and images only. The version 1 pages keep theirs. */
+const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 
 const BODY_LIMIT = 64 * 1024;
 /** SNS messages carry up to 256 KB, and the escaping inside the SNS envelope adds to that. */
@@ -52,12 +101,13 @@ type Query = { Querystring: Record<string, string | undefined> };
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
   const { cfg } = deps;
-  // Behind nginx on the same machine, the client's address comes from X-Forwarded-For.
+  const rt = deps.runtime ?? createRuntime({ cfg, store: deps.store, transport: deps.transport, llm: deps.llm ?? null, ...(deps.now ? { now: deps.now } : {}) });
+  // Behind nginx or Caddy, the client's address comes from X-Forwarded-For (TRUST_PROXY).
   // Signed tokens are longer than the router's default limit of 100 characters per parameter.
   const app = Fastify({
     logger: false,
     bodyLimit: BODY_LIMIT,
-    trustProxy: 'loopback',
+    trustProxy: cfg.app.trustProxy,
     return503OnClosing: true,
     routerOptions: { maxParamLength: TOKEN_MAX },
   });
@@ -65,7 +115,34 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
 
   const limiter = new RateLimiter(deps.rateLimitPerMinute ?? 60);
+  const apiLimiter = new MinuteLimiter(deps.apiRateLimitPerMinute ?? 300);
   const csp = contentSecurityPolicy(cfg);
+  const uiDir = deps.uiDir;
+
+  // The API: the per-IP limit, then who is signed in, then JSON-only and the CSRF header on every
+  // state-changing request. Runs before the body is read, so a refused request costs little.
+  app.addHook('onRequest', async (request, reply) => {
+    if (!request.url.startsWith('/api/')) return undefined;
+    if (!apiLimiter.allow(request.ip)) {
+      reply.header('Retry-After', '60');
+      return reply.code(429).send(errorBody('rate_limited', 'That was a lot of requests. Please wait a minute and try again.'));
+    }
+    const cookies = parseCookies(request.headers.cookie);
+    const session = cookies[SESSION_COOKIE] ? readSession(rt.store, cookies[SESSION_COOKIE], rt.now()) : null;
+    const pre = !session && cookies[PRE_COOKIE] && /^[A-Za-z0-9_-]{20,64}$/.test(cookies[PRE_COOKIE]) ? cookies[PRE_COOKIE] : null;
+    setRequestState(request, { user: session?.user ?? null, sessionHash: session?.idHash ?? null, pre, cookies: [] });
+    if (request.method === 'GET' || request.method === 'HEAD') return undefined;
+    const type = String(request.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
+    if (type !== 'application/json') {
+      return reply.code(415).send(errorBody('bad_request', 'Please send this as JSON.'));
+    }
+    const expected = session ? csrfToken(rt.cfg.tokenSecret, 's', session.idHash) : pre ? csrfToken(rt.cfg.tokenSecret, 'p', pre) : null;
+    const given = request.headers['x-csrf-token'];
+    if (!expected || !csrfMatches(expected, typeof given === 'string' ? given : undefined)) {
+      return reply.code(403).send(errorBody('csrf_failed', 'This page is out of date. Please reload it and try again.'));
+    }
+    return undefined;
+  });
 
   // Decided by the route the router matched, never by the raw URL: "/%61dmin", "/admin#x" and
   // "http://host/admin" all reach the admin routes, and all spend the admin budget.
@@ -80,6 +157,15 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
 
   app.addHook('onSend', async (request, reply, payload) => {
+    if (isAppRequest(request)) {
+      // Iframe endpoints set their own sandbox policy and frame rule; hashed assets their cache rule.
+      if (!reply.getHeader('Content-Security-Policy')) reply.header('Content-Security-Policy', APP_CSP);
+      if (!reply.getHeader('X-Frame-Options')) reply.header('X-Frame-Options', 'DENY');
+      if (!reply.getHeader('Cache-Control')) reply.header('Cache-Control', 'no-store');
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Referrer-Policy', 'same-origin');
+      return payload;
+    }
     reply.header('Content-Security-Policy', csp);
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
@@ -90,8 +176,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return payload;
   });
 
-  app.setNotFoundHandler((_request, reply) => sendPage(reply, 404, pages.notFoundPage()));
+  app.setNotFoundHandler((request, reply) => {
+    if (request.url.startsWith('/api/')) return reply.code(404).send(errorBody('not_found', 'There is nothing at this address.'));
+    return serveAppPage(request, reply, uiDir) ?? sendPage(reply, 404, pages.notFoundPage());
+  });
   app.setErrorHandler((error, request, reply) => {
+    if (request.url.startsWith('/api/')) return sendApiError(reply, error, request.routeOptions.url ?? 'unknown');
     const code = errorStatus(error);
     if (code >= 500) log.error('request failed', { route: request.routeOptions.url ?? 'unknown', error: error instanceof Error ? error.message : String(error) });
     const text =
@@ -110,10 +200,22 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   app.post('/webhooks/ses', { bodyLimit: SNS_BODY_LIMIT }, async (request, reply) => {
     const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
     if (body.length === 0) return reply.code(400).type('text/plain; charset=utf-8').send('empty body');
-    const result = await handleSnsMessage({ store: deps.store, cfg, fetchCert: deps.sns?.fetchCert, confirm: deps.sns?.confirm, now: clock(deps) }, body);
+    const result = await handleSnsMessage({ store: deps.store, cfg: deps.cfg, fetchCert: deps.sns?.fetchCert, confirm: deps.sns?.confirm, now: clock(deps) }, body);
     return reply.code(result.status).type('text/plain; charset=utf-8').send(result.message);
   });
   registerAdmin(app, deps);
+
+  // Version 2: the JSON API (one plugin per area) and the app.
+  const ctx = createApiContext(app, rt);
+  for (const { name, plugin } of API_PLUGINS) {
+    const pending = plugin(app, ctx);
+    if (pending instanceof Promise) {
+      void app.register(async () => {
+        await pending;
+      }, { name: `api-${name}` });
+    }
+  }
+  registerSpa(app, rt, uiDir);
   return app;
 }
 
@@ -267,27 +369,27 @@ function campaignOfToken(deps: ServerDeps, token: string): Campaign | null {
 // ---------------------------------------------------------------------------
 
 function registerUnsubscribe(app: FastifyInstance, deps: ServerDeps): void {
-  const { cfg } = deps;
+  // deps.cfg is read on each request, so saved settings (company name, privacy address) apply at once.
   const anyBody = { onRequest: acceptAnyContentType };
   const preview = async (_request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> =>
-    sendPage(reply, 200, pages.unsubscribePreviewPage(cfg.platform.name));
+    sendPage(reply, 200, pages.unsubscribePreviewPage(deps.cfg.platform.name));
   app.get(PREVIEW_UNSUBSCRIBE_PATH, preview);
   app.post(PREVIEW_UNSUBSCRIBE_PATH, anyBody, preview);
 
   // GET only shows a button: a link scanner opening it unsubscribes nobody.
   app.get<TokenParams>('/u/:token', async (request, reply) => {
     const { token } = request.params;
-    const payload = verifyToken(cfg.tokenSecret, 'unsubscribe', token);
+    const payload = verifyToken(deps.cfg.tokenSecret, 'unsubscribe', token);
     const hash = payload?.h;
     if (!payload || typeof payload.c !== 'number' || typeof hash !== 'string') {
-      return sendPage(reply, 404, pages.unsubscribeInvalidPage({ platformName: cfg.platform.name, privacyEmail: cfg.platform.privacyEmail }));
+      return sendPage(reply, 404, pages.unsubscribeInvalidPage({ platformName: deps.cfg.platform.name, privacyEmail: deps.cfg.platform.privacyEmail }));
     }
     const contact = deps.store.getContact(payload.c);
     const maskedEmail = contact && contact.emailHash === hash ? maskEmail(contact.email) : 'your address';
     if (deps.store.isSuppressedHash(hash)) {
-      return sendPage(reply, 200, pages.unsubscribedPage({ platformName: cfg.platform.name, maskedEmail, already: true, privacyEmail: cfg.platform.privacyEmail }));
+      return sendPage(reply, 200, pages.unsubscribedPage({ platformName: deps.cfg.platform.name, maskedEmail, already: true, privacyEmail: deps.cfg.platform.privacyEmail }));
     }
-    return sendPage(reply, 200, pages.unsubscribeConfirmPage({ platformName: cfg.platform.name, maskedEmail, action: `/u/${encodeURIComponent(token)}` }));
+    return sendPage(reply, 200, pages.unsubscribeConfirmPage({ platformName: deps.cfg.platform.name, maskedEmail, action: `/u/${encodeURIComponent(token)}` }));
   });
 
   // RFC 8058 one-click: mail providers POST "List-Unsubscribe=One-Click"; any body is accepted.
@@ -296,12 +398,12 @@ function registerUnsubscribe(app: FastifyInstance, deps: ServerDeps): void {
     const via = /List-Unsubscribe=One-Click/i.test(body) ? 'one_click' : 'page';
     const result = handleUnsubscribe(deps, request.params.token, via);
     if (!result.ok) {
-      return sendPage(reply, 404, pages.unsubscribeInvalidPage({ platformName: cfg.platform.name, privacyEmail: cfg.platform.privacyEmail }));
+      return sendPage(reply, 404, pages.unsubscribeInvalidPage({ platformName: deps.cfg.platform.name, privacyEmail: deps.cfg.platform.privacyEmail }));
     }
     return sendPage(
       reply,
       200,
-      pages.unsubscribedPage({ platformName: cfg.platform.name, maskedEmail: result.maskedEmail, already: result.already, privacyEmail: cfg.platform.privacyEmail }),
+      pages.unsubscribedPage({ platformName: deps.cfg.platform.name, maskedEmail: result.maskedEmail, already: result.already, privacyEmail: deps.cfg.platform.privacyEmail }),
     );
   });
 }

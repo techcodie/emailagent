@@ -7,7 +7,8 @@ import { requestApproval } from '../approval.js';
 import type { Config, SegmentDef } from '../config.js';
 import { EDITABLE_STATUSES, type Store } from '../db/store.js';
 import { previewLinks, renderEmail, sampleRecipient } from '../email/render.js';
-import { eligibleImages, loadFeatures, pickNext, recentSend, unsendableReason } from '../features.js';
+import { featuresFromStore } from '../db/features-repo.js';
+import { eligibleImages, pickNext, recentSend, unsendableReason } from '../features.js';
 import { AUTH_HELP } from '../llm/anthropic.js';
 import { BudgetExceededError, LlmError, RunBudget, type LlmClient, type StepContext } from '../llm/client.js';
 import { notifyTeam } from '../notify.js';
@@ -42,7 +43,7 @@ export interface RunDeps {
   now?: () => Date;
   /** Reads a feature page. Defaults to the reader's readPage (tests inject a fake). */
   readPage?: (url: string, cfg: Config) => Promise<PageContent>;
-  /** The feature register. Defaults to loadFeatures(cfg). */
+  /** The feature register. Defaults to the database (features.yaml imported once). */
   features?: Feature[];
   /** Checks an image whose size is not in features.yaml. Defaults to the reader's checkImage. */
   checkImage?: (url: string, cfg: Config) => Promise<{ ok: boolean; problem: string | null }>;
@@ -620,7 +621,7 @@ function stepContext(deps: RunDeps, runId: number | null, campaignId: number | n
 }
 
 function featureList(deps: RunDeps): Feature[] {
-  return deps.features ?? loadFeatures(deps.cfg);
+  return deps.features ?? featuresFromStore(deps.store, deps.cfg);
 }
 
 function requireFeature(features: readonly Feature[], featureId: string): Feature {

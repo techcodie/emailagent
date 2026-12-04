@@ -30,6 +30,7 @@ import type {
   SuppressionReason,
 } from '../types.js';
 import { contentHash, emailHash, normalizeEmail } from '../util/crypto.js';
+import { updateFromAudit } from '../updates/from-audit.js';
 import { LATE_INDEXES_SQL, MIGRATIONS, SCHEMA_SQL, SCHEMA_VERSION } from './schema.js';
 
 type Row = Record<string, unknown>;
@@ -415,10 +416,14 @@ export class Store {
       this.db.prepare("UPDATE recipients SET email = '[erased]', first_name = NULL WHERE email = ?").run(normalized);
       const row = this.db.prepare('SELECT id FROM contacts WHERE email = ?').get(normalized) as Row | undefined;
       if (!row) {
+        this.db.prepare('DELETE FROM mail_threads WHERE contact_email = ?').run(normalized);
         this.audit(actor, 'contact.erase', null, { found: false });
         return false;
       }
       this.db.prepare('DELETE FROM consents WHERE contact_id = ?').run(row.id);
+      // Their conversations go too, and the timeline forgets who an update was about.
+      this.db.prepare('DELETE FROM mail_threads WHERE contact_id = ? OR contact_email = ?').run(row.id, normalized);
+      this.db.prepare('UPDATE updates SET contact_id = NULL WHERE contact_id = ?').run(row.id);
       this.db.prepare('DELETE FROM contacts WHERE id = ?').run(row.id);
       this.audit(actor, 'contact.erase', null, { contactId: num(row.id) });
       return true;
@@ -1046,10 +1051,15 @@ export class Store {
     );
   }
 
-  audit(actor: string, action: string, campaignId: number | null = null, detail: unknown = null): void {
-    this.db
+  /** Records who did what, and mirrors it into the updates timeline. Returns the entry's id. */
+  audit(actor: string, action: string, campaignId: number | null = null, detail: unknown = null): number {
+    const createdAt = nowIso();
+    const result = this.db
       .prepare('INSERT INTO audit_log (actor, action, campaign_id, detail, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(actor, action, campaignId, detail === null ? null : JSON.stringify(detail), nowIso());
+      .run(actor, action, campaignId, detail === null ? null : JSON.stringify(detail), createdAt);
+    const id = Number(result.lastInsertRowid);
+    updateFromAudit(this, { id, actor, action, campaignId, detail, createdAt });
+    return id;
   }
 
   auditLog(opts: { campaignId?: number; limit?: number } = {}): AuditEntry[] {

@@ -1,5 +1,5 @@
 /** SQLite schema. Kept as a string so the built package needs no extra files. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -161,6 +161,97 @@ CREATE TABLE IF NOT EXISTS sns_messages (
   received_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sns_messages_time ON sns_messages(received_at);
+-- Version 2: settings edited in the app, people who sign in, features in the database,
+-- the updates timeline, the inbox, Claude connectors and push. All IF NOT EXISTS, so a
+-- version 1 database upgrades when it is opened.
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL, secret INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL, updated_by TEXT);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner','approver','viewer')),
+  password_hash TEXT, receives_approvals INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+  invite_token_hash TEXT UNIQUE, invite_expires_at TEXT, last_login_at TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, expires_at TEXT NOT NULL, user_agent TEXT);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS features (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('live','beta','hidden')),
+  audience TEXT NOT NULL DEFAULT '[]', priority INTEGER NOT NULL DEFAULT 1, angle_hint TEXT,
+  images TEXT NOT NULL DEFAULT '[]',
+  source TEXT NOT NULL DEFAULT 'app' CHECK (source IN ('yaml','app','discovered','demo')),
+  position INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS updates (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT, href TEXT,
+  tone TEXT NOT NULL CHECK (tone IN ('neutral','good','attention','problem')), actor TEXT,
+  campaign_id INTEGER, thread_id INTEGER, contact_id INTEGER, label TEXT,
+  dedupe_key TEXT UNIQUE, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS updates_campaign ON updates(campaign_id);
+CREATE INDEX IF NOT EXISTS updates_thread ON updates(thread_id);
+CREATE INDEX IF NOT EXISTS updates_contact ON updates(contact_id);
+
+CREATE TABLE IF NOT EXISTS update_reads (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_read_id INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS mail_threads (
+  id INTEGER PRIMARY KEY, contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL,
+  contact_email TEXT NOT NULL, campaign_id INTEGER, subject TEXT NOT NULL,
+  label TEXT CHECK (label IS NULL OR label IN ('interested','question','wants_call','not_interested',
+    'unsubscribe_request','out_of_office','auto_reply_or_bounce','other')),
+  summary TEXT, needs_reply INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 1,
+  done INTEGER NOT NULL DEFAULT 0, suggestion TEXT,
+  last_message_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS mail_threads_list ON mail_threads(done, last_message_at);
+CREATE INDEX IF NOT EXISTS mail_threads_contact ON mail_threads(contact_email);
+
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id INTEGER PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES mail_threads(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL CHECK (direction IN ('in','out')),
+  kind TEXT NOT NULL CHECK (kind IN ('campaign','reply','bounce','auto')),
+  message_id TEXT UNIQUE, in_reply_to TEXT, refs TEXT NOT NULL DEFAULT '[]',
+  from_email TEXT NOT NULL, from_name TEXT, to_json TEXT NOT NULL DEFAULT '[]', subject TEXT NOT NULL,
+  text_body TEXT NOT NULL, html_safe TEXT, has_remote_images INTEGER NOT NULL DEFAULT 0,
+  label TEXT, summary TEXT, triage_by TEXT CHECK (triage_by IS NULL OR triage_by IN ('claude','rules')),
+  imap_uid INTEGER, sent_by TEXT, sent_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages(thread_id, sent_at);
+
+CREATE TABLE IF NOT EXISTS oauth_clients (
+  id TEXT PRIMARY KEY, secret_hash TEXT, auth_method TEXT NOT NULL
+    CHECK (auth_method IN ('none','client_secret_post','client_secret_basic')),
+  name TEXT NOT NULL, uri TEXT, redirect_uris TEXT NOT NULL, created_at TEXT NOT NULL, last_used_at TEXT);
+CREATE TABLE IF NOT EXISTS oauth_requests (
+  id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL, state TEXT, code_challenge TEXT NOT NULL, scope TEXT NOT NULL,
+  resource TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_grants (
+  id INTEGER PRIMARY KEY, client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, scope TEXT NOT NULL,
+  created_at TEXT NOT NULL, last_used_at TEXT, revoked_at TEXT);
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash TEXT PRIMARY KEY, grant_id INTEGER NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL, resource TEXT,
+  expires_at TEXT NOT NULL, used_at TEXT);
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+  token_hash TEXT PRIMARY KEY, grant_id INTEGER NOT NULL REFERENCES oauth_grants(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('access','refresh')), expires_at TEXT NOT NULL,
+  used_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS oauth_tokens_grant ON oauth_tokens(grant_id);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+  created_at TEXT NOT NULL, last_ok_at TEXT, failures INTEGER NOT NULL DEFAULT 0);
+
+-- Rows created by demo data, so "Remove demo data" deletes exactly those.
+CREATE TABLE IF NOT EXISTS demo_rows (tbl TEXT NOT NULL, row_key TEXT NOT NULL, PRIMARY KEY (tbl, row_key));
 `;
 
 /** Runs after SCHEMA_SQL: what an older database needs to match it. */

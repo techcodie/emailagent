@@ -49,9 +49,12 @@ export class AnthropicLlm implements LlmClient {
   readonly name = 'anthropic';
   private readonly client: StructuredOutputClient;
 
-  /** Without an injected client, credentials come from ANTHROPIC_API_KEY or an `ant auth login` profile. */
-  constructor(client?: StructuredOutputClient) {
-    this.client = client ?? new Anthropic({ logger: sdkLogger });
+  /**
+   * Without an injected client, credentials come from `apiKey` (saved in the app) when given,
+   * else from ANTHROPIC_API_KEY or an `ant auth login` profile.
+   */
+  constructor(client?: StructuredOutputClient, apiKey?: string | null) {
+    this.client = client ?? new Anthropic(apiKey ? { apiKey, logger: sdkLogger } : { logger: sdkLogger });
   }
 
   async json<T>(req: LlmJsonRequest<T>): Promise<LlmJsonResponse<T>> {

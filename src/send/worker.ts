@@ -254,7 +254,28 @@ async function runCampaign(tick: Tick, start: Campaign): Promise<CampaignReport>
         return end(reason);
       }
     }
+    noteWaveDone(tick, campaign.id, step.wave);
   }
+}
+
+/**
+ * For the updates timeline: one `campaign.wave_done` when today's wave has nobody left to send
+ * (people waiting to retry still count as queued). Remembered per campaign, so it is written once.
+ */
+function noteWaveDone(tick: Tick, campaignId: number, wave: 1 | 2): void {
+  const { store, cfg } = tick;
+  if (store.countQueued(campaignId, wave) > 0) return;
+  const day = localDay(tick.now(), cfg.schedule.timezone);
+  const key = `wave_done_${campaignId}`;
+  if (store.getMeta(key) === `${day}:${wave}`) return;
+  const row = store.db
+    .prepare("SELECT COUNT(*) AS n FROM recipients WHERE campaign_id = ? AND wave = ? AND status = 'sent' AND local_day = ?")
+    .get(campaignId, wave, day) as { n: number };
+  if (Number(row.n) === 0) return;
+  store.tx(() => {
+    store.setMeta(key, `${day}:${wave}`);
+    store.audit('system', 'campaign.wave_done', campaignId, { wave, sent: Number(row.n), day });
+  });
 }
 
 /**

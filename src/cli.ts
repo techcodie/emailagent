@@ -16,20 +16,28 @@ import { ConfigError, describeConfig, isEmail, loadConfig, loadEnvFile, mailFrom
 import { importContacts } from './contacts/import.js';
 import { Store } from './db/store.js';
 import { previewLinks, renderEmail, sampleRecipient } from './email/render.js';
-import { discoverFromSitemap, eligibleImages, loadFeatures, parseFeatures, pickNext } from './features.js';
+import { discoverFromSitemap, eligibleImages, parseFeatures, pickNext } from './features.js';
 import { AUTH_HELP } from './llm/anthropic.js';
-import { createLlmClient, LlmError, type LlmClient } from './llm/client.js';
+import { LlmError, type LlmClient } from './llm/client.js';
 import { cancelCampaign, describeFailure, draftCampaign, reviseDraft, type DraftEdits, type DraftResult } from './pipeline/run.js';
 import { buildWeeklyReport, sendWeeklyReport } from './report.js';
-import { startScheduler, SEND_TICK_CRON } from './scheduler.js';
-import { createTransport } from './send/transport.js';
+import { SEND_TICK_CRON } from './scheduler.js';
 import { pauseCampaign, resumeCampaign, runSendTick, type TickReport } from './send/worker.js';
 import type { Campaign, SuppressionReason, Transport } from './types.js';
 import { emailHash, normalizeEmail, randomSecret } from './util/crypto.js';
 import { formatLocal, nextCronRun } from './util/time.js';
-import { startServer } from './web/server.js';
+import { getUserByEmail, setPassword, toAuthUser } from './auth/users.js';
+import { deleteUserSessions } from './auth/sessions.js';
+import { generatePassword, passwordProblem } from './auth/passwords.js';
+import { featuresFromStore } from './db/features-repo.js';
+import { removeDemo, seedDemo } from './demo/index.js';
+import { dispatchPushNow } from './jobs/push-dispatch.js';
+import { createRuntime, type Runtime } from './runtime.js';
+import { startRuntimeScheduler } from './scheduler.js';
+import { ensureSetupCode } from './settings/first-run.js';
+import { serverDepsFromRuntime, startServer } from './web/server.js';
 
-const VERSION = '0.1.0';
+const VERSION = '2.0.0';
 
 class UsageError extends Error {}
 
@@ -41,6 +49,8 @@ interface App {
   store: Store;
   transport: Transport;
   llm: LlmClient | null;
+  /** Version 2: settings saved in the app, merged with the environment (which wins). */
+  runtime: Runtime;
 }
 
 interface Ctx {
@@ -163,10 +173,27 @@ function loadSettings(): Config {
   }
 }
 
+/**
+ * Opens the database first, then builds the effective config: first-run defaults, settings saved
+ * in the app, then .env and the environment (which win). So a fresh folder needs no .env at all.
+ */
 function openApp(): App {
-  const cfg = loadSettings();
-  const store = Store.open(cfg.databasePath);
-  return { cfg, store, transport: createTransport(cfg), llm: createLlmClient(cfg) };
+  const envFile = loadEnvFile();
+  if (envFile) process.chdir(dirname(envFile));
+  const runtime = createRuntime({ env: process.env });
+  return {
+    runtime,
+    get cfg() {
+      return runtime.cfg;
+    },
+    store: runtime.store,
+    get transport() {
+      return runtime.transport;
+    },
+    get llm() {
+      return runtime.llm;
+    },
+  };
 }
 
 async function closeApp(app: App): Promise<void> {
@@ -345,8 +372,20 @@ const COMMANDS: Record<string, Command> = {
   },
   serve: {
     usage: 'serve',
-    about: 'Runs the web server (approval pages, unsubscribe, clicks, SES webhook, admin) and the scheduler.',
+    about: 'Runs the app, the web server (approval pages, unsubscribe, clicks, SES webhook, admin) and the scheduler. Needs no .env.',
     run: serve,
+  },
+  'reset-password': {
+    usage: 'reset-password --email <email> [--password-stdin]',
+    about: 'Sets a new password for a team member and signs them out everywhere. Without --password-stdin a 16-character password is made and printed once.',
+    options: { email: { type: 'string' }, 'password-stdin': { type: 'boolean' } },
+    run: resetPassword,
+  },
+  demo: {
+    usage: 'demo [--remove]',
+    about: 'Loads believable demo data (nothing is really sent), or removes exactly that data with --remove.',
+    options: { remove: { type: 'boolean' } },
+    run: demo,
   },
 };
 
@@ -653,14 +692,12 @@ async function unsuppress(ctx: Ctx): Promise<number> {
 
 async function featuresList(ctx: Ctx): Promise<number> {
   const { cfg, store } = ctx.app();
-  const file = display(ctx.startDir, cfg.site.featuresFile);
-  if (!existsSync(cfg.site.featuresFile)) {
-    throw new Error(`Features file ${file} not found. Copy config/features.example.yaml there and list your features.`);
-  }
-  const { features, problems } = parseFeatures(readFileSync(cfg.site.featuresFile, 'utf8'), cfg);
+  // Features live in the database (edited in the app); features.yaml is imported once if present.
+  const features = featuresFromStore(store, cfg);
+  const problems: string[] = [];
   const history = store.lastFeatured();
   const tz = cfg.schedule.timezone;
-  out(`Features in ${file}:`);
+  out('Features:');
   if (features.length === 0) out('  (none)');
   for (const f of features) {
     const cleared = eligibleImages(f).length;
@@ -686,8 +723,8 @@ async function featuresList(ctx: Ctx): Promise<number> {
 }
 
 async function featuresDiscover(ctx: Ctx): Promise<number> {
-  const { cfg } = ctx.app();
-  const found = await discoverFromSitemap(cfg, loadFeatures(cfg));
+  const { cfg, store } = ctx.app();
+  const found = await discoverFromSitemap(cfg, featuresFromStore(store, cfg));
   if (found.length === 0) {
     out('No new pages: every page in the sitemap is already a feature, or the sitemap lists none on allowed hosts.');
     return 0;
@@ -695,7 +732,7 @@ async function featuresDiscover(ctx: Ctx): Promise<number> {
   out(`${found.length} page(s) in the sitemap that no feature uses yet:`);
   for (const page of found) out(`  ${page.url}${page.title ? `  (${page.title})` : ''}`);
   out('');
-  out('To email about one, add it to the features file with an id, name, status, audience and images.');
+  out('To email about one, add it as a feature in the app (Features, then "Find features on my website").');
   return 0;
 }
 
@@ -1035,17 +1072,73 @@ function printSending(cfg: Config, store: Store, campaign: Campaign): void {
 }
 
 async function serve(ctx: Ctx): Promise<number> {
-  const app = ctx.app();
-  const server = await startServer(app);
-  const scheduler = startScheduler(app);
-  const { cfg } = app;
+  const { runtime: rt } = ctx.app();
+  const server = await startServer(serverDepsFromRuntime(rt));
+  const scheduler = startRuntimeScheduler(rt);
+  // New updates reach installed apps within seconds, not only on the minute job.
+  const push = setInterval(() => void dispatchPushNow(rt).catch(() => undefined), 15_000);
+  push.unref();
+  const { cfg } = rt;
+  const address = `http://${cfg.web.host === '127.0.0.1' || cfg.web.host === '0.0.0.0' ? 'localhost' : cfg.web.host}:${cfg.web.port}`;
+  const code = ensureSetupCode(rt.store, rt.dataDir, rt.inMemory);
+  if (code) errOut(`Open ${address} to set up. Setup code (only needed from another computer): ${code}`);
+  else errOut(`Open ${address} to use the app.`);
   out(`Web server on http://${cfg.web.host}:${cfg.web.port}; links in emails use ${cfg.web.publicBaseUrl}.`);
   out(`Scheduler on (${cfg.schedule.timezone}): weekly draft "${cfg.schedule.draftCron}", report "${cfg.schedule.reportCron}", send tick every minute.`);
   out('Press Ctrl+C to stop.');
   await untilSignal();
+  clearInterval(push);
   scheduler.stop();
   await server.close();
   return 0;
+}
+
+/** The owner may have no working mail yet, so a forgotten password is reset on the server itself. */
+async function resetPassword(ctx: Ctx): Promise<number> {
+  const email = optionalText(ctx, 'email');
+  if (!email) throw new UsageError('--email is required.');
+  const { store } = ctx.app();
+  const row = getUserByEmail(store, email);
+  if (!row) {
+    errOut('There is no team member with that email address.');
+    return 1;
+  }
+  const user = toAuthUser(row);
+  const fromStdin = ctx.values['password-stdin'] === true;
+  const password = fromStdin ? (await readStdin()).replace(/\r?\n$/, '') : generatePassword();
+  const problem = passwordProblem(password, user.email);
+  if (problem) throw new UsageError(problem);
+  await setPassword(store, user.id, password);
+  deleteUserSessions(store, user.id);
+  store.audit(personActor(), 'user.password_reset', null, { userId: user.id });
+  out(`New password set for ${user.name}. They are signed out everywhere.`);
+  if (!fromStdin) out(`Password (shown once): ${password}`);
+  return 0;
+}
+
+async function demo(ctx: Ctx): Promise<number> {
+  const { runtime: rt } = ctx.app();
+  if (ctx.values.remove === true) {
+    const { removed } = removeDemo(rt, personActor());
+    out(`Demo data removed (${removed} rows).`);
+    return 0;
+  }
+  const { rows } = seedDemo(rt, personActor());
+  out(`Demo data loaded (${rows} rows). Nothing is really sent: emails become files.`);
+  return 0;
+}
+
+function readStdin(): Promise<string> {
+  return new Promise((resolveText, reject) => {
+    let text = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', (chunk: string) => {
+      text += chunk;
+      if (text.length > 1000) reject(new Error('The password on standard input is too long.'));
+    });
+    process.stdin.on('end', () => resolveText(text));
+    process.stdin.on('error', reject);
+  });
 }
 
 // ---------------------------------------------------------------------------

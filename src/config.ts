@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { isPrivateAddress } from './site/safe-fetch.js';
 import type { Effort } from './types.js';
 import { isValidCron, isValidTimezone } from './util/time.js';
@@ -37,6 +37,10 @@ export interface Config {
     outboxDir: string;
     sesConfigurationSet: string | null;
     sesSnsTopicArn: string | null;
+    /** Refuse to send over smtp:// without STARTTLS (true for smtp:// except on this computer). */
+    requireTls: boolean;
+    /** The mailbox replies arrive in (null: the inbox is off). */
+    imap: ImapSettings | null;
   };
   people: {
     approvers: string[];
@@ -77,12 +81,33 @@ export interface Config {
     provider: 'anthropic' | 'offline';
     model: string;
     qaModel: string;
+    /** The Claude key from settings or the environment; null lets the SDK look it up itself. */
+    apiKey: string | null;
     effort: Effort;
     runBudgetInr: number;
     usdInr: number;
   };
   databasePath: string;
   utm: { source: string; medium: string };
+  app: {
+    brandColour: string;
+    /** File name of the uploaded logo inside the data folder. */
+    logoFile: string | null;
+    /** Where the database, token secret, setup code, logo and outbox live. */
+    dataDir: string;
+    /** Passed to Fastify: true behind a proxy like Caddy, 'loopback' by default, or a list of addresses. */
+    trustProxy: boolean | string;
+  };
+}
+
+export interface ImapSettings {
+  host: string;
+  port: number;
+  /** true: TLS from the start (port 993); false: STARTTLS. */
+  secure: boolean;
+  user: string;
+  pass: string;
+  folder: string;
 }
 
 export class ConfigError extends Error {
@@ -216,6 +241,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!smtpUrl) problems.push('SMTP_URL is required when MAIL_TRANSPORT=smtp');
     else if (!/^smtps?:\/\//i.test(smtpUrl)) problems.push('SMTP_URL must start with smtp:// or smtps://');
   }
+  const requireTls = smtpUrl !== null && /^smtp:\/\//i.test(smtpUrl) && raw('SMTP_REQUIRE_TLS').toLowerCase() !== 'false' && !isLoopbackSmtp(smtpUrl);
+  const imap = imapSettings(env, problems);
   const snsTopicArn = raw('SES_SNS_TOPIC_ARN') || null;
   if (snsTopicArn && !snsHostOf(snsTopicArn)) {
     problems.push('SES_SNS_TOPIC_ARN must be an SNS topic ARN, like arn:aws:sns:ap-south-1:123456789012:ses-events');
@@ -286,6 +313,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       outboxDir: resolve(text('OUTBOX_DIR', 'data/outbox')),
       sesConfigurationSet: raw('SES_CONFIGURATION_SET') || null,
       sesSnsTopicArn: snsTopicArn,
+      requireTls,
+      imap,
     },
     people: {
       approvers,
@@ -326,16 +355,59 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       provider: providerRaw === 'offline' ? 'offline' : 'anthropic',
       model,
       qaModel: text('LLM_QA_MODEL', model),
+      apiKey: raw('ANTHROPIC_API_KEY') || null,
       effort: EFFORTS.includes(effortRaw) ? effortRaw : 'medium',
       runBudgetInr: int('LLM_RUN_BUDGET_INR', 150, 1, 100_000),
       usdInr: Number(text('USD_INR', '93')) > 0 ? Number(text('USD_INR', '93')) : 93,
     },
     databasePath: raw('DATABASE_PATH') === ':memory:' ? ':memory:' : resolve(text('DATABASE_PATH', 'data/outreach.db')),
     utm: { source: text('UTM_SOURCE', 'feature-email'), medium: text('UTM_MEDIUM', 'email') },
+    app: {
+      brandColour: /^#[0-9a-fA-F]{6}$/.test(raw('BRAND_COLOUR')) ? raw('BRAND_COLOUR') : '#5B4CDB',
+      logoFile: raw('LOGO_FILE') || null,
+      dataDir: resolve(text('DATA_DIR', raw('DATABASE_PATH') && raw('DATABASE_PATH') !== ':memory:' ? dirname(resolve(raw('DATABASE_PATH'))) : 'data')),
+      trustProxy: trustProxyOf(raw('TRUST_PROXY')),
+    },
   };
 
   if (problems.length > 0) throw new ConfigError([...new Set(problems)]);
   return cfg;
+}
+
+/** TRUST_PROXY: "true" (behind Caddy or nginx), "loopback" (the default) or a comma list of addresses. */
+export function trustProxyOf(value: string): boolean | string {
+  const v = value.trim().toLowerCase();
+  if (v === 'true' || v === '1' || v === 'yes') return true;
+  if (v === 'false' || v === '0' || v === 'no') return false;
+  return v ? value.trim() : 'loopback';
+}
+
+/** A test mail server on this computer cannot offer TLS with a real certificate. */
+function isLoopbackSmtp(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[(.*)\]$/, '$1');
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+/** The inbox from IMAP_* (null when IMAP_HOST is empty). The user name defaults to SMTP_USER. */
+function imapSettings(env: NodeJS.ProcessEnv, problems: string[]): ImapSettings | null {
+  const get = (name: string): string => (env[name] ?? '').trim();
+  const host = get('IMAP_HOST');
+  if (!host) return null;
+  const security = get('IMAP_SECURITY') || 'tls';
+  const port = Number(get('IMAP_PORT') || (security === 'tls' ? 993 : 143));
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('IMAP_PORT must be a port number');
+  return {
+    host,
+    port: Number.isInteger(port) ? port : 993,
+    secure: security !== 'starttls',
+    user: get('IMAP_USER') || get('SMTP_USER'),
+    pass: env.IMAP_PASSWORD ?? env.SMTP_PASSWORD ?? '',
+    folder: get('IMAP_FOLDER') || 'INBOX',
+  };
 }
 
 /**

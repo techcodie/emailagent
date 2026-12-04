@@ -7,10 +7,12 @@ import { Cron } from 'croner';
 import { expireStaleApprovals } from './approval.js';
 import type { Config } from './config.js';
 import type { Store } from './db/store.js';
+import { EXTRA_JOBS, type JobDef } from './jobs/index.js';
 import type { LlmClient } from './llm/client.js';
 import { notifyTeam } from './notify.js';
 import { draftCampaign } from './pipeline/run.js';
 import { sendWeeklyReport } from './report.js';
+import type { Runtime } from './runtime.js';
 import { runSendTick } from './send/worker.js';
 import type { Transport } from './types.js';
 import { log } from './util/log.js';
@@ -21,10 +23,13 @@ export interface SchedulerDeps {
   transport: Transport;
   llm: LlmClient | null;
   now?: () => Date;
+  /** Version 2: false while setup is unfinished, so drafting, sending and the report wait. */
+  ready?: () => boolean;
 }
 
 export interface ScheduledJob {
-  name: 'draft' | 'report' | 'send' | 'expiry';
+  /** 'draft', 'report', 'send', 'expiry', or an extra job's name (src/jobs/). */
+  name: string;
   pattern: string;
   /** The next run, read in TIMEZONE; null once stopped. */
   nextRun: Date | null;
@@ -39,13 +44,14 @@ export interface Scheduler {
 export const SEND_TICK_CRON = '* * * * *';
 export const EXPIRY_CRON = '*/15 * * * *';
 
-export function startScheduler(deps: SchedulerDeps): Scheduler {
+export function startScheduler(deps: SchedulerDeps, extra: ReadonlyArray<[string, string, () => Promise<void>]> = []): Scheduler {
   const { cfg } = deps;
-  const plan: Array<[ScheduledJob['name'], string, () => Promise<void>]> = [
+  const plan: Array<[string, string, () => Promise<void>]> = [
     ['draft', cfg.schedule.draftCron, () => weeklyDraft(deps)],
     ['report', cfg.schedule.reportCron, () => weeklyReport(deps)],
     ['send', SEND_TICK_CRON, () => sendTick(deps)],
     ['expiry', EXPIRY_CRON, () => expiry(deps)],
+    ...extra,
   ];
   const jobs = plan.map(([name, pattern, run]) => ({ name, pattern, cron: schedule(name, pattern, cfg, run) }));
   const describe = (): ScheduledJob[] =>
@@ -63,6 +69,58 @@ export function startScheduler(deps: SchedulerDeps): Scheduler {
       log.info('scheduler stopped');
     },
   };
+}
+
+/**
+ * The version 2 scheduler: the same jobs, reading the store, config, transport and AI from the
+ * runtime (so saved settings apply), plus the extra jobs of src/jobs/. Drafting, sending and the
+ * report wait until setup is complete; extra jobs also skip demo mode unless they say otherwise.
+ * Every job restarts when settings change, so a new schedule takes effect at once.
+ */
+export function startRuntimeScheduler(rt: Runtime, extraJobs: readonly JobDef[] = EXTRA_JOBS): Scheduler {
+  const deps: SchedulerDeps = {
+    get store() {
+      return rt.store;
+    },
+    get cfg() {
+      return rt.cfg;
+    },
+    get transport() {
+      return rt.transport;
+    },
+    get llm() {
+      return rt.llm;
+    },
+    now: () => rt.now(),
+    ready: () => rt.setupComplete,
+  };
+  const extra = extraJobs.map((j): [string, string, () => Promise<void>] => [
+    j.name,
+    j.pattern,
+    async () => {
+      if (!isReady(deps, j.name) || (rt.demo && !j.runsInDemo)) return;
+      await j.run(rt);
+    },
+  ]);
+  let current = startScheduler(deps, extra);
+  const unsubscribe = rt.onChange(() => {
+    current.stop();
+    current = startScheduler(deps, extra);
+  });
+  return {
+    jobs: () => current.jobs(),
+    stop: () => {
+      unsubscribe();
+      current.stop();
+    },
+  };
+}
+
+/** False (with a log line) while setup is unfinished. Version 1 callers have no `ready` and always run. */
+function isReady(deps: SchedulerDeps, job: string): boolean {
+  if (!deps.ready || deps.ready()) return true;
+  log.info('setup is not finished yet; job skipped', { job });
+  return false;
 }
 
 /** One croner job: in the configured zone, never overlapping itself, errors logged. */
@@ -88,17 +146,20 @@ export async function runSafely(job: string, run: () => Promise<void>): Promise<
 }
 
 async function weeklyDraft(deps: SchedulerDeps): Promise<void> {
+  if (!isReady(deps, 'draft')) return;
   // draftCampaign never throws; it skips while a campaign is open and alerts the team on problems.
   const result = await draftCampaign(deps, { kind: 'weekly', actor: 'scheduler', requestApproval: true });
   log.info('weekly draft', { runId: result.runId, outcome: result.outcome, campaignId: result.campaign?.id ?? null });
 }
 
 async function weeklyReport(deps: SchedulerDeps): Promise<void> {
+  if (!isReady(deps, 'report')) return;
   await sendWeeklyReport({ store: deps.store, cfg: deps.cfg, transport: deps.transport, now: clock(deps) });
   log.info('weekly report sent', { recipients: deps.cfg.people.reportTo.length });
 }
 
 async function sendTick(deps: SchedulerDeps): Promise<void> {
+  if (!isReady(deps, 'send')) return;
   const report = await runSendTick({ store: deps.store, cfg: deps.cfg, transport: deps.transport, ...(deps.now ? { now: deps.now } : {}) });
   for (const c of report.campaigns) {
     if (c.sent + c.failed + c.skipped > 0 || c.note) {
