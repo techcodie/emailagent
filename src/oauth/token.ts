@@ -10,6 +10,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Store } from '../db/store.js';
 import { getUserRow } from '../auth/users.js';
 import type { Config } from '../config.js';
+import { scopeAccepted } from './authorize.js';
 import { ACCESS_TOKEN_SECONDS, mcpResource, OAuthError, OAUTH_SCOPE, REFRESH_TOKEN_DAYS } from './metadata.js';
 import {
   deleteToken,
@@ -176,7 +177,7 @@ function exchangeCode(store: Store, cfg: Config, client: OAuthClient, params: Re
 function refresh(store: Store, cfg: Config, client: OAuthClient, params: Record<string, string>, now: Date): TokenPair {
   const token = params.refresh_token;
   if (!token) throw new OAuthError('invalid_request', 'refresh_token is required.');
-  if (params.scope !== undefined && params.scope.trim() !== OAUTH_SCOPE) throw new OAuthError('invalid_scope', `The only scope is "${OAUTH_SCOPE}".`);
+  if (params.scope !== undefined && !scopeAccepted(params.scope)) throw new OAuthError('invalid_scope', `The only scope is "${OAUTH_SCOPE}".`);
   if (params.resource !== undefined && params.resource !== mcpResource(cfg)) throw new OAuthError('invalid_target', 'resource does not match.');
   const row = getToken(store, hashToken(token));
   if (!row || row.kind !== 'refresh') throw invalidGrant('The refresh token is not valid.');

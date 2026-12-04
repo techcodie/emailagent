@@ -33,6 +33,15 @@ function single(query: Record<string, unknown>, key: string): string | null {
   return null;
 }
 
+/**
+ * Missing means "outreach". Some clients also ask for offline_access to get a refresh token; that
+ * is harmless (refresh tokens are always given), so it is accepted. Anything else is refused.
+ */
+export function scopeAccepted(scope: string | null): boolean {
+  const parts = (scope ?? '').split(/\s+/).filter(Boolean);
+  return parts.every((p) => p === OAUTH_SCOPE || p === 'offline_access');
+}
+
 function problemPage(message: string): AuthorizeOutcome {
   return { kind: 'page', status: 400, title: 'This connection request does not work', message };
 }
@@ -63,8 +72,7 @@ export function startAuthorization(store: Store, cfg: Config, query: Record<stri
   const challenge = single(query, 'code_challenge');
   if (!challenge || !CHALLENGE_RE.test(challenge)) return back('invalid_request', 'A PKCE code_challenge is required.');
   if (single(query, 'code_challenge_method') !== 'S256') return back('invalid_request', 'code_challenge_method must be S256.');
-  const scope = single(query, 'scope');
-  if (scope !== null && scope.trim() !== '' && scope.trim() !== OAUTH_SCOPE) return back('invalid_scope', `The only scope is "${OAUTH_SCOPE}".`);
+  if (!scopeAccepted(single(query, 'scope'))) return back('invalid_scope', `The only scope is "${OAUTH_SCOPE}".`);
   const resource = single(query, 'resource');
   if (resource !== null && resource !== mcpResource(cfg)) return back('invalid_target', 'resource must be this server\'s /mcp address.');
 

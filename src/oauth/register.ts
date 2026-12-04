@@ -75,8 +75,9 @@ export function registerClient(store: Store, input: unknown, now: Date): Registr
   if (responseTypes !== undefined && (!Array.isArray(responseTypes) || responseTypes.some((r) => r !== 'code'))) {
     throw new OAuthError('invalid_client_metadata', 'Only the code response type is supported.');
   }
-  const clientUri = textField(body, 'client_uri');
-  if (clientUri && redirectUriProblem(clientUri)) throw new OAuthError('invalid_client_metadata', 'client_uri must be an https address.');
+  // Only shown on the consent page: an address that is not https is left out rather than refused.
+  const givenUri = textField(body, 'client_uri');
+  const clientUri = givenUri && !redirectUriProblem(givenUri) ? givenUri : null;
 
   pruneUnusedClients(store, MAX_CLIENTS - 1);
   if (countClients(store) >= MAX_CLIENTS) throw new OAuthError('temporarily_unavailable', 'Too many apps are registered. Remove some in Settings, Connected apps.', 503);

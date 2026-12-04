@@ -31,6 +31,7 @@ describe('GET /oauth/authorize', () => {
       [{ code_challenge: 'short' }, 'invalid_request'],
       [{ response_type: 'token' }, 'unsupported_response_type'],
       [{ scope: 'admin' }, 'invalid_scope'],
+      [{ scope: 'outreach admin' }, 'invalid_scope'],
       [{ resource: 'https://other.example.com/mcp' }, 'invalid_target'],
     ];
     for (const [extra, error] of cases) {
@@ -49,6 +50,8 @@ describe('GET /oauth/authorize', () => {
     await addUser(rt, 'owner@example.com', 'owner', 'Anil');
     const { client_id } = await registerClient(app, { client_name: '<b>Claude</b>' });
     const { challenge } = pkce();
+    const offline = await app.inject({ method: 'GET', url: authorizeUrl(client_id, challenge, { scope: 'outreach offline_access' }) });
+    expect(new URL(String(offline.headers.location), BASE).pathname).toBe('/connect/allow');
     const res = await app.inject({ method: 'GET', url: authorizeUrl(client_id, challenge, { scope: '' }) });
     expect(res.statusCode).toBe(302);
     const location = new URL(String(res.headers.location), BASE);
