@@ -61,16 +61,17 @@ export default function Page(props: { params: Record<string, string> }) {
       />
       <div class={`settings-layout ${requested ? 'has-section' : ''}`}>
         <nav class="settings-nav" aria-label="Settings sections">
-          {SECTIONS.map((s) => (
-            <Link key={s.id} href={`/settings/${s.id}`} class={s.danger ? 'danger' : undefined} aria-current={current?.id === s.id ? 'page' : undefined}>
-              <Icon name={s.icon} size="sm" />
-              {s.label}
-            </Link>
+          {SECTIONS.filter((s) => !s.danger).map((s) => (
+            <SectionLink key={s.id} section={s} current={current?.id === s.id} />
           ))}
           <Link href="/connect">
             <Icon name="claude" size="sm" />
             Connect to Claude
           </Link>
+          {/* Stop all sending stays last, apart from the everyday settings. */}
+          {SECTIONS.filter((s) => s.danger).map((s) => (
+            <SectionLink key={s.id} section={s} current={current?.id === s.id} />
+          ))}
         </nav>
         <div class="stack-lg">
           {settings.error && !settings.data ? (
@@ -87,5 +88,15 @@ export default function Page(props: { params: Record<string, string> }) {
         </div>
       </div>
     </>
+  );
+}
+
+function SectionLink(props: { section: SectionDef; current: boolean }) {
+  const s = props.section;
+  return (
+    <Link href={`/settings/${s.id}`} class={s.danger ? 'danger' : undefined} aria-current={props.current ? 'page' : undefined}>
+      <Icon name={s.icon} size="sm" />
+      {s.label}
+    </Link>
   );
 }
