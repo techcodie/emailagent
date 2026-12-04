@@ -1,0 +1,79 @@
+/* Base: reset, typography, focus, motion preferences, page scaffolding. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  font-size: var(--t2);
+  line-height: var(--lh);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+h1, h2, h3, h4, p, ul, ol, dl, figure { margin: 0; }
+h1 { font-size: var(--t5); line-height: 1.25; font-weight: var(--w-semibold); letter-spacing: -0.015em; }
+h2 { font-size: var(--t4); line-height: 1.3; font-weight: var(--w-semibold); letter-spacing: -0.01em; }
+h3 { font-size: var(--t3); line-height: 1.35; font-weight: var(--w-semibold); }
+h4 { font-size: var(--t2); font-weight: var(--w-semibold); }
+ul, ol { padding: 0; list-style: none; }
+img, svg { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--brand-strong); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+code, kbd { font-family: var(--mono); font-size: 0.92em; }
+hr { border: 0; border-top: 1px solid var(--border); margin: var(--s5) 0; }
+::selection { background: var(--brand-soft); }
+
+/* One focus style everywhere: 2 px brand ring, 2 px gap; only for keyboard focus. */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: absolute; left: var(--s3); top: var(--s3); z-index: 100; padding: var(--s2) var(--s3);
+  background: var(--surface); color: var(--text); border-radius: var(--r1); box-shadow: var(--shadow-3);
+  transform: translateY(-200%); visibility: hidden;
+}
+.skip-link:focus { transform: none; visibility: visible; }
+/* Headings take focus after navigation for screen readers; they need no ring. */
+[tabindex="-1"]:focus { outline: none; }
+
+.muted { color: var(--text-2); }
+.subtle { color: var(--text-3); font-size: var(--t1); }
+.nowrap { white-space: nowrap; }
+.stack { display: flex; flex-direction: column; gap: var(--s4); }
+.stack-sm { display: flex; flex-direction: column; gap: var(--s2); }
+.stack-lg { display: flex; flex-direction: column; gap: var(--s5); }
+.row { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--s4); }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s4); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* Boot screen shown by index.html before the app starts. */
+.boot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: var(--s3); color: var(--text-2); }
+.boot-mark { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(180deg, #2c2a3a, #1e1d26); box-shadow: var(--shadow-2); animation: boot-pulse 1.2s ease-in-out infinite; }
+@keyframes boot-pulse { 50% { transform: scale(0.92); opacity: 0.7; } }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; scroll-behavior: auto !important;
+  }
+}

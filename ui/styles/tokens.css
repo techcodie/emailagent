@@ -1,0 +1,110 @@
+/*
+ * Design tokens. Every colour, size and duration in the app comes from here.
+ * The brand variables are set at runtime from settings (ui/lib/theme.ts); these are the defaults.
+ */
+:root {
+  color-scheme: light;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Spacing: 4-8-12-16-24-32-48 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  /* Radii */
+  --r1: 8px; --r2: 12px; --r3: 16px; --r-full: 999px;
+  /* Type: 13/15/17/20/24/32, line height 1.45 */
+  --t1: 13px; --t2: 15px; --t3: 17px; --t4: 20px; --t5: 24px; --t6: 32px;
+  --lh: 1.45;
+  --w-regular: 400; --w-medium: 500; --w-semibold: 600; --w-bold: 700;
+
+  /* Neutrals (light) */
+  --gray-0: #ffffff; --gray-25: #fbfbfc; --gray-50: #f6f6f8; --gray-100: #efeff2; --gray-150: #e7e7ec;
+  --gray-200: #dcdce3; --gray-300: #c6c6d0; --gray-400: #9d9daa; --gray-500: #737380; --gray-600: #5a5a66;
+  --gray-700: #43434d; --gray-800: #2c2c34; --gray-900: #1b1b21; --gray-950: #111114;
+
+  /* Brand (runtime) */
+  --brand: #5B4CDB; --brand-fill: #5B4CDB; --on-brand: #ffffff;
+  --brand-strong-light: #5143D0; --brand-strong-dark: #A79DF5;
+  --brand-soft-light: rgba(91, 76, 219, 0.10); --brand-soft-dark: rgba(91, 76, 219, 0.22);
+
+  /* Tones */
+  --good: #18794E; --attention: #A35200; --problem: #C4321C;
+
+  /* Motion: short, ease-out; switched off for reduced motion in base.css */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --d-fast: 120ms; --d-mid: 160ms; --d-slow: 220ms;
+
+  /* Layout */
+  --sidebar-w: 248px; --topbar-h: 60px; --tabbar-h: 64px; --content-max: 1120px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Semantic colours (light) */
+  --bg: var(--gray-50);
+  --surface: var(--gray-0);
+  --surface-2: var(--gray-25);
+  --surface-sunken: var(--gray-100);
+  --surface-hover: var(--gray-100);
+  --border: var(--gray-150);
+  --border-strong: var(--gray-200);
+  --text: var(--gray-900);
+  --text-2: var(--gray-600);
+  --text-3: #6a6a76;
+  --text-inverse: #ffffff;
+  --brand-strong: var(--brand-strong-light);
+  --brand-soft: var(--brand-soft-light);
+  --focus: var(--brand-strong-light);
+  --good-text: #146c45; --good-soft: #e7f5ee; --good-border: #b7e0ca;
+  --attention-text: #8f4800; --attention-soft: #fdf1e4; --attention-border: #f2cfa6;
+  --problem-text: #b02c18; --problem-soft: #fdecea; --problem-border: #f4c3bb;
+  --info-text: var(--brand-strong); --info-soft: var(--brand-soft); --info-border: color-mix(in srgb, var(--brand) 30%, transparent);
+  --overlay: rgba(17, 17, 20, 0.42);
+  --shadow-1: 0 1px 2px rgba(17, 17, 20, 0.05);
+  --shadow-2: 0 1px 2px rgba(17, 17, 20, 0.04), 0 4px 12px rgba(17, 17, 20, 0.06);
+  --shadow-3: 0 12px 32px rgba(17, 17, 20, 0.14), 0 2px 6px rgba(17, 17, 20, 0.06);
+  --skeleton: linear-gradient(90deg, var(--gray-100) 25%, var(--gray-150) 37%, var(--gray-100) 63%);
+}
+
+/* Dark: chosen in Account, or the system's choice before the app has loaded. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111114;
+  --surface: #18181c;
+  --surface-2: #1c1c21;
+  --surface-sunken: #0d0d10;
+  --surface-hover: #232329;
+  --border: #2a2a31;
+  --border-strong: #36363f;
+  --text: #ededf0;
+  --text-2: #b4b4be;
+  --text-3: #9a9aa6;
+  --brand-strong: var(--brand-strong-dark);
+  --brand-soft: var(--brand-soft-dark);
+  --focus: var(--brand-strong-dark);
+  --good-text: #4cc38a; --good-soft: rgba(24, 121, 78, 0.20); --good-border: rgba(76, 195, 138, 0.35);
+  --attention-text: #f0a35e; --attention-soft: rgba(163, 82, 0, 0.22); --attention-border: rgba(240, 163, 94, 0.35);
+  --problem-text: #ff8a75; --problem-soft: rgba(196, 50, 28, 0.22); --problem-border: rgba(255, 138, 117, 0.35);
+  --overlay: rgba(0, 0, 0, 0.6);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --skeleton: linear-gradient(90deg, #1f1f25 25%, #2a2a31 37%, #1f1f25 63%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #111114;
+    --surface: #18181c;
+    --surface-2: #1c1c21;
+    --surface-sunken: #0d0d10;
+    --surface-hover: #232329;
+    --border: #2a2a31;
+    --border-strong: #36363f;
+    --text: #ededf0;
+    --text-2: #b4b4be;
+    --text-3: #9a9aa6;
+    --brand-strong: var(--brand-strong-dark);
+    --brand-soft: var(--brand-soft-dark);
+    --focus: var(--brand-strong-dark);
+    --overlay: rgba(0, 0, 0, 0.6);
+  }
+}
