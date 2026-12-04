@@ -20,9 +20,11 @@ import { readTokenParams, revokeRequest, tokenRequest } from '../../oauth/token.
 import type { Runtime } from '../../runtime.js';
 import { log } from '../../util/log.js';
 import * as pages from '../pages.js';
-import type { ApiPlugin } from './context.js';
+import { MinuteLimiter, type ApiPlugin } from './context.js';
 
 export const REGISTRATIONS_PER_HOUR = 20;
+/** Each valid authorize request is stored for ten minutes, so one address may not flood the table. */
+export const AUTHORIZE_PER_MINUTE = 30;
 
 /** Claude's servers (and browser-based clients) read these from anywhere; no cookies are involved. */
 function cors(reply: FastifyReply): FastifyReply {
@@ -70,6 +72,7 @@ function query(request: FastifyRequest): Record<string, unknown> {
 
 export function registerOAuthRoutes(app: FastifyInstance, rt: Runtime): void {
   const registrations = new HourWindow(REGISTRATIONS_PER_HOUR);
+  const authorizations = new MinuteLimiter(AUTHORIZE_PER_MINUTE);
 
   const metadataRoutes: Array<[string, () => Record<string, unknown>]> = [
     ['/.well-known/oauth-protected-resource', () => protectedResourceMetadata(rt.cfg)],
@@ -99,6 +102,10 @@ export function registerOAuthRoutes(app: FastifyInstance, rt: Runtime): void {
   });
 
   app.get('/oauth/authorize', async (request, reply) => {
+    if (!authorizations.allow(request.ip)) {
+      reply.header('Retry-After', '60');
+      return reply.code(429).type('text/html; charset=utf-8').send(pages.messagePage('Too many requests', ['Please wait a minute and try again.'], 'error'));
+    }
     const outcome = startAuthorization(rt.store, rt.cfg, query(request), rt.now());
     if (outcome.kind === 'redirect') return reply.redirect(outcome.location, 302);
     return reply.code(outcome.status).type('text/html; charset=utf-8').send(pages.messagePage(outcome.title, [outcome.message], 'error'));
