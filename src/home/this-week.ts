@@ -82,7 +82,7 @@ function stepDetail(rt: Runtime, c: Campaign, id: ThisWeekStepId): { at: string 
   const tz = rt.cfg.schedule.timezone;
   switch (id) {
     case 'feature_picked':
-      return { at: c.createdAt, detail: `${featureNameOf(rt.store, c.featureId)}, for ${segmentLabelOf(rt.cfg, c.segment).toLowerCase()}` };
+      return { at: c.createdAt, detail: `${featureNameOf(rt.store, c.featureId)}, for ${lowerFirst(segmentLabelOf(rt.cfg, c.segment))}` };
     case 'draft_written':
       if (c.status === 'blocked') return { at: c.createdAt, detail: `Stopped by the checks: ${firstBlock(c) ?? 'see the email'}` };
       if (c.status === 'failed') return { at: c.createdAt, detail: 'The draft could not be finished.' };
@@ -103,6 +103,11 @@ function stepDetail(rt: Runtime, c: Campaign, id: ThisWeekStepId): { at: string 
     case 'done':
       return { at: c.sentAt, detail: c.status === 'sent' ? `Sent to ${sentCount(rt.store, c.id)} people` : null };
   }
+}
+
+/** "Costume teams in film and OTT" → "costume teams in film and OTT": only the first letter changes. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 function shortName(actor: string): string {
