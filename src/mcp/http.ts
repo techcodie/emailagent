@@ -50,7 +50,7 @@ function unauthorized(reply: FastifyReply, rt: Runtime, tokenSent: boolean): Fas
   return reply
     .code(401)
     .type('application/json; charset=utf-8')
-    .send({ error: tokenSent ? 'invalid_token' : 'unauthorized', error_description: 'Connect to Claude again from the app: Settings, Connect to Claude.' });
+    .send({ error: tokenSent ? 'invalid_token' : 'unauthorized', error_description: 'Sign in again: open Connect to Claude in the outreach app.' });
 }
 
 function readJson(body: unknown): { ok: true; value: unknown } | { ok: false } {
