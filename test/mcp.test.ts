@@ -28,8 +28,25 @@ async function readFixture(url: string): Promise<PageContent> {
   return extractPage(readFileSync(new URL(file, SITE), 'utf8'), url);
 }
 
+/** Version 2 lists the Connect to Claude tools first, then the version 1 drafting tools. */
 const CONTRACT_TOOLS = [
+  'get_overview',
+  'list_updates',
+  'list_inbox',
+  'read_thread',
+  'draft_reply',
+  'send_reply',
+  'list_emails',
+  'get_email',
+  'start_weekly_draft',
+  'search_contacts',
+  'add_contact',
+  'mark_do_not_email',
   'list_features',
+  'set_feature_live',
+  'pause_sending',
+  'stop_all_sending',
+  'get_settings_summary',
   'get_feature',
   'list_images',
   'draft_email',
@@ -133,16 +150,19 @@ const DRAFT = {
 };
 
 describe('MCP tools', () => {
-  it('lists exactly the contract tools: nothing reads contacts, approves, sends or edits the list', async () => {
+  it('lists exactly the contract tools: none approves, resumes sending or changes settings', async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
-    expect(names.sort()).toEqual([...CONTRACT_TOOLS].sort());
-    expect([...MCP_TOOLS].sort()).toEqual([...CONTRACT_TOOLS].sort());
+    expect(names).toEqual(CONTRACT_TOOLS);
+    expect([...MCP_TOOLS]).toEqual(CONTRACT_TOOLS);
     for (const name of names) {
-      expect(name).not.toMatch(/contact|send|suppress|unsubscribe|erase|^approve/);
+      expect(name).not.toMatch(/^approve|resume|settings_(?!summary)|erase|unsuppress/);
     }
     for (const tool of tools) expect(tool.description?.length ?? 0).toBeGreaterThan(20);
+    // Sending is only ever a confirmed reply inside an existing conversation.
+    const send = tools.find((t) => t.name === 'send_reply');
+    expect(send?.inputSchema.required).toEqual(expect.arrayContaining(['thread_id', 'text', 'confirm']));
   });
 
   it('lists features with the next pick and the image rights', async () => {
