@@ -1,0 +1,47 @@
+/* Emails list and one email's page. */
+
+.emails-tabs { padding: var(--s2) var(--s4) 0; }
+.email-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.email-subject { font-weight: var(--w-semibold); color: var(--text); }
+.email-feature { font-size: var(--t1); color: var(--text-2); }
+
+.page-header p:has(.detail-head-meta) { max-width: none; }
+.detail-head-meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; color: var(--text-2); font-size: var(--t1); }
+
+.detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+@media (min-width: 1100px) {
+  .detail-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .detail-span { grid-column: 1 / -1; }
+}
+
+.approve-card { border-color: var(--info-border); box-shadow: var(--shadow-2); }
+.approve-card .card-body { display: flex; flex-direction: column; gap: var(--s4); }
+.approve-lock { display: flex; align-items: flex-start; gap: var(--s3); }
+.approve-lock .icon { color: var(--brand-strong); flex: none; margin-top: 2px; }
+.approve-lock strong { display: block; font-size: var(--t3); }
+.fingerprint { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--t1); padding: 2px 8px; border-radius: 6px; background: var(--surface-sunken); color: var(--text-2); letter-spacing: 0.04em; }
+.approve-actions { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
+@media (max-width: 899px) {
+  .approve-actions .btn { flex: 1 1 100%; }
+}
+
+.facts { display: flex; flex-direction: column; gap: var(--s4); }
+.fact { display: flex; flex-direction: column; gap: 6px; }
+.fact-text { font-weight: var(--w-medium); }
+.fact-quote { margin: 0; padding: 6px 0 6px var(--s3); border-left: 3px solid var(--brand-soft); color: var(--text-2); font-size: var(--t1); font-style: italic; }
+
+.checks { display: flex; flex-direction: column; gap: var(--s3); }
+.check { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t1); }
+.check .dot { margin-top: 6px; flex: none; }
+
+.waves { display: flex; flex-direction: column; gap: var(--s3); }
+.wave { display: flex; flex-direction: column; gap: 6px; }
+.wave-head { display: flex; justify-content: space-between; gap: var(--s3); font-size: var(--t1); }
+.wave-head strong { font-weight: var(--w-semibold); }
+.wave-head span { color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.plain-text { white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: var(--t1); color: var(--text); margin: 0; padding: var(--s4); border-radius: var(--r2); background: var(--surface-sunken); max-height: 640px; overflow: auto; }
+
+.recipients-head { padding: var(--s2) var(--s4) 0; }
+.recipient-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recipient-name span:last-child { font-size: var(--t1); color: var(--text-2); overflow-wrap: anywhere; }
