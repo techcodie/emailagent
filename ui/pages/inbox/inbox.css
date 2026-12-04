@@ -35,6 +35,7 @@
   min-height: 28px;
 }
 .mailbox-ok svg { color: var(--good-text); }
+.mailbox-info svg { color: var(--text-3); }
 .mailbox-attention { color: var(--attention-text); }
 .mailbox-problem { color: var(--problem-text); }
 

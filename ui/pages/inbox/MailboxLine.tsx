@@ -25,7 +25,8 @@ export function MailboxLine(props: { status: MailboxStatus; onChecked: () => voi
     }
   };
   if (s.mode === 'off') return null;
-  const tone = s.failing ? 'problem' : s.message ? 'attention' : 'ok';
+  // Demo data is not a problem to fix, so it reads as a quiet note.
+  const tone = s.mode === 'demo' ? 'info' : s.failing ? 'problem' : s.message ? 'attention' : 'ok';
   const text =
     s.mode === 'demo'
       ? 'Demo data: no real mailbox is read.'
@@ -36,7 +37,7 @@ export function MailboxLine(props: { status: MailboxStatus; onChecked: () => voi
           : 'Not checked yet';
   return (
     <div class={`mailbox-line mailbox-${tone}`} role="status">
-      <Icon name={tone === 'ok' ? 'check-circle' : 'alert'} size="sm" />
+      <Icon name={tone === 'ok' ? 'check-circle' : tone === 'info' ? 'info' : 'alert'} size="sm" />
       <span class="grow truncate" title={text}>
         {text}
       </span>
