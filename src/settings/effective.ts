@@ -42,6 +42,8 @@ export function mergedEnv(input: EffectiveInput, opts: { useSaved?: boolean } = 
     DATA_DIR: fromEnv.DATA_DIR ?? dataDir,
   };
 
+  // Before an address is set, links point at this computer on the port the server listens on.
+  if (!merged.PUBLIC_BASE_URL) merged.PUBLIC_BASE_URL = `http://localhost:${(merged.PORT ?? '').trim() || '8787'}`;
   if (!fromEnv.SMTP_URL) {
     const url = composeSmtpUrl(merged);
     if (url) merged.SMTP_URL = url;

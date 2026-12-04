@@ -33,6 +33,8 @@ export function createSession(store: Store, userId: number, userAgent: string | 
 export interface ActiveSession {
   user: AuthUser;
   idHash: string;
+  /** The expiry moved forward on this request: send the cookie again so the browser keeps it too. */
+  renewed: boolean;
 }
 
 /** The session's user, or null (unknown, expired or a deactivated user). Sliding expiry. */
@@ -50,12 +52,13 @@ export function readSession(store: Store, raw: string, now: Date = new Date()): 
     store.db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(idHash);
     return null;
   }
-  if (now.getTime() - Date.parse(String(row.last_seen_at)) >= TOUCH_MS) {
+  const renewed = now.getTime() - Date.parse(String(row.last_seen_at)) >= TOUCH_MS;
+  if (renewed) {
     store.db
       .prepare('UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id_hash = ?')
       .run(now.toISOString(), new Date(now.getTime() + SESSION_MS).toISOString(), idHash);
   }
-  return { user: toAuthUser(row), idHash };
+  return { user: toAuthUser(row), idHash, renewed };
 }
 
 export function deleteSession(store: Store, idHash: string): void {

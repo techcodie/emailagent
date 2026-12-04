@@ -408,3 +408,41 @@ export function tickLines(report: TickReport, stamp: string): string[]; // what 
 - **`approve --by`** must be one of `APPROVER_EMAILS`. Without `--hash` the command prints `approvalSummary` (who gets it and when, the QA result, the whole email as a reader sees it, and the fingerprint) and approves nothing (exit 1). With `--hash <fingerprint>` it passes that as `expectedHash`, so only the text the approver read is approved.
 - **`init`** creates `.env` from the packaged `.env.example` (with a new `TOKEN_SECRET`) and the database, and copies the packaged `config/features.example.yaml` to `FEATURES_FILE` when that file does not exist.
 - **`worker --once`** prints `tickLines`: what each campaign sent and its new status, then a line saying that all sending is stopped when it is (after the campaign lines, so a tick that sent and then stopped shows both), or "Nothing to send now."
+
+## Version 2: the app, settings and accounts
+
+Version 2 adds an app in the browser on top of everything above. The pipeline, the waves, the approval rules and the token pages are unchanged.
+
+### One server, one runtime
+
+`outreach serve` (or `npm start`) runs one process: the JSON API under `/api`, the app at `/` (built into `dist/ui`), the version 1 token pages (`/approve`, `/u`, `/c`, `/webhooks/ses`, `/admin`), and the scheduler.
+
+`src/runtime.ts` holds the store and the **effective config**. Everything reads `rt.cfg`, `rt.transport` and `rt.llm` through getters. When a setting is saved in the app, `rt.reload()` rebuilds them and tells the listeners (the scheduler restarts its jobs, so a new schedule applies at once). The version 1 pages get the same getters through `serverDepsFromRuntime`, so they follow saved settings too.
+
+### Settings
+
+- `src/settings/keys.ts` lists every setting. The keys are the version 1 environment variable names, each with a zod check and a `secret` flag.
+- The effective config is built in this order: first-run defaults, then settings saved in the app, then the server's environment. A non-empty environment variable always wins; the app shows those fields as "Set on the server". `loadConfig` itself is unchanged.
+- `SMTP_URL` is put together from the `SMTP_*` settings (user and password URL-encoded) unless the environment sets it.
+- Secrets (the Claude key, mail passwords, the push key) are saved encrypted with AES-256-GCM. The key comes from `TOKEN_SECRET` through HKDF, and the setting's name is bound in, so a value cannot be moved to another key. The browser only ever sees "Saved, ends in 4f2a".
+- `TOKEN_SECRET` comes from the environment, or is made once and kept in `<data folder>/token-secret` (readable by the owner only). So a fresh folder needs no `.env`.
+- While nobody owns the install, the server keeps a one-time setup code in `<data folder>/setup-code.txt` and prints it. Creating the owner account needs it, unless the request comes from the same computer.
+
+### Accounts
+
+- People sign in with email and password. Passwords are scrypt hashes. Roles: viewer (reads), approver (approves, replies, contacts, features, pause), owner (everything).
+- A session is 32 random bytes in an HttpOnly cookie (`ea_session`, SameSite=Lax, Secure on https). The database keeps only its SHA-256. Sessions last 30 days after last use.
+- Every state-changing `/api` request must be JSON and carry `X-CSRF-Token`. The token is an HMAC of the session (or, before sign-in, of a pre-session cookie), so there is no token table.
+- Failed sign-ins are limited: 5 per 15 minutes for one address from one IP, 30 per IP.
+- `outreach reset-password --email <email>` sets a new password on the server itself, for when nobody can receive email yet.
+
+### Updates
+
+`Store.audit()` returns the entry's id and maps it to an update (`src/updates/from-audit.ts`), so the command line, the scheduler, Claude and the app all appear in one timeline. Events with no person behind them (a reply arrived, the inbox is failing) call `publishUpdate()` directly. Titles are built from current rows and never hold an email address. The bell, Home, push and the daily summary all read the `updates` table; each person has their own "read up to" marker.
+
+### Registries
+
+- `src/web/api/index.ts` lists the API plugins, one file per area. Each registers routes with `ctx.route(key, access, handler)`: the access level is required, so no route is public by accident. Keys and types come from `src/api/contract.ts`.
+- `src/jobs/index.ts` lists extra scheduled jobs (inbox fetch, daily summary, push). They skip while setup is unfinished, and in demo mode unless they say otherwise.
+- Features live in the `features` table (`src/db/features-repo.ts`). `config/features.yaml` is imported once if it exists. Only images whose rights a person confirmed reach the writer.
+- Every email we send carries a Message-ID we chose and stored, so replies can be matched to it.

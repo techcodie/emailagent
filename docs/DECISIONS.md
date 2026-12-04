@@ -169,3 +169,39 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 
 - Anyone who gets hold of an approver's email can approve as that approver, so do not forward approval emails.
 - When the platform's super-admin panel exists, the approval page can move behind its login, calling the same `approveCampaign`.
+
+## 10. Version 2: settings in the database, the environment still wins
+
+**Decision.** Settings are edited in the app and saved in the database. A non-empty environment variable always wins over a saved setting.
+
+**Why.**
+
+- The owner should never edit a file. `npm start` and a browser must be enough.
+- Servers set things like `PUBLIC_BASE_URL` and `TRUST_PROXY` in their environment, and people who run the server need to know nobody can change those from the app.
+- Version 1 installs keep working: their `.env` sets everything, so nothing changes for them.
+
+**Price.** Two places can hold a value. The app shows server-set fields as read-only, with "Set on the server", so it is always clear which one counts.
+
+## 11. Secrets encrypted with a key from TOKEN_SECRET
+
+**Decision.** The Claude key and mail passwords are saved with AES-256-GCM, using a key derived from `TOKEN_SECRET` with HKDF. They are never sent back to the browser.
+
+**Why.** A copy of the database alone (a backup, a laptop) reveals no passwords. The setting's name is bound into the encryption, so a value cannot be swapped between settings.
+
+**Price.** Losing `TOKEN_SECRET` (the `token-secret` file in the data folder) means typing the saved passwords and key again. Back up the data folder as a whole.
+
+## 12. Our own sessions and CSRF tokens, no extra packages
+
+**Decision.** Sessions are random ids in an HttpOnly cookie, stored as hashes. CSRF tokens are an HMAC of the session. Passwords use scrypt from `node:crypto`.
+
+**Why.** Two cookies and one header do not need a framework plugin, and `node:crypto` has everything. Fewer packages, fewer surprises.
+
+**Price.** Rate limits live in memory, so a restart clears them. For one small server that is fine.
+
+## 13. One updates table, fed by the audit log
+
+**Decision.** Every audit entry is turned into an update inside `Store.audit()`. The timeline, the bell, push and the daily summary all read the same table.
+
+**Why.** Actions come from the command line, the scheduler, Claude and the app. Hooking the one place they all write means nothing is missed, and no part has to remember to announce itself.
+
+**Price.** Update titles are written when the event happens, so renaming an email later does not change old updates. That is how a timeline should read anyway.

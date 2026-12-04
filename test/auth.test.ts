@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, passwordProblem, verifyPassword } from '../src/auth/passwords.js';
-import { issueInvite } from '../src/auth/users.js';
+import { issueInvite, setUserActive } from '../src/auth/users.js';
 import { addUser, browser, cookieHeader, PASSWORD, signedIn, testApp } from './helpers/app.js';
 
 describe('passwords', () => {
@@ -97,6 +97,21 @@ describe('password change, invites and roles', () => {
     expect(res.statusCode).toBe(200);
     expect((await laptop.get('/api/updates')).statusCode).toBe(200);
     expect((await phone.get('/api/updates')).statusCode).toBe(401);
+  });
+
+  it('switching a member off signs them out and revokes their Claude connections', async () => {
+    const { app, rt } = testApp();
+    const id = await addUser(rt, 'meera@example.com', 'approver', 'Meera');
+    const b = await signedIn(app, 'meera@example.com');
+    const now = new Date().toISOString();
+    rt.store.db.prepare("INSERT INTO oauth_clients (id, auth_method, name, redirect_uris, created_at) VALUES ('c1', 'none', 'Claude', '[]', ?)").run(now);
+    const grant = rt.store.db.prepare("INSERT INTO oauth_grants (client_id, user_id, scope, created_at) VALUES ('c1', ?, 'outreach', ?)").run(id, now);
+    rt.store.db.prepare("INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at, created_at) VALUES ('t1', ?, 'access', ?, ?)").run(grant.lastInsertRowid, now, now);
+    setUserActive(rt.store, id, false);
+    expect((await b.get('/api/updates')).statusCode).toBe(401);
+    expect(rt.store.db.prepare('SELECT revoked_at FROM oauth_grants').get()).toMatchObject({ revoked_at: expect.any(String) });
+    expect((rt.store.db.prepare('SELECT COUNT(*) AS n FROM oauth_tokens').get() as { n: number }).n).toBe(0);
+    expect((await (await browser(app)).post('/api/auth/login', { email: 'meera@example.com', password: PASSWORD })).statusCode).toBe(400);
   });
 
   it('accepts an invite, sets the password and signs in', async () => {

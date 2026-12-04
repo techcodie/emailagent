@@ -23,7 +23,7 @@ import { verifyToken } from '../util/crypto.js';
 import { log } from '../util/log.js';
 import { formatLocal, nextCronRun } from '../util/time.js';
 import { handleSnsMessage } from '../webhooks/ses.js';
-import { parseCookies, PRE_COOKIE, readSession, SESSION_COOKIE } from '../auth/sessions.js';
+import { parseCookies, PRE_COOKIE, readSession, serializeCookie, SESSION_COOKIE, SESSION_DAYS } from '../auth/sessions.js';
 import { csrfToken, csrfMatches } from '../auth/csrf.js';
 import { createRuntime, type Runtime } from '../runtime.js';
 import { createApiContext, errorBody, MinuteLimiter, sendApiError, setRequestState } from './api/context.js';
@@ -130,7 +130,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     const cookies = parseCookies(request.headers.cookie);
     const session = cookies[SESSION_COOKIE] ? readSession(rt.store, cookies[SESSION_COOKIE], rt.now()) : null;
     const pre = !session && cookies[PRE_COOKIE] && /^[A-Za-z0-9_-]{20,64}$/.test(cookies[PRE_COOKIE]) ? cookies[PRE_COOKIE] : null;
-    setRequestState(request, { user: session?.user ?? null, sessionHash: session?.idHash ?? null, pre, cookies: [] });
+    // A session used again slides forward 30 days; the cookie is sent again so it slides too.
+    const renewed = session?.renewed && cookies[SESSION_COOKIE]
+      ? [serializeCookie(SESSION_COOKIE, cookies[SESSION_COOKIE], { maxAgeSeconds: SESSION_DAYS * 86_400, secure: rt.cfg.web.publicBaseUrl.startsWith('https:') })]
+      : [];
+    setRequestState(request, { user: session?.user ?? null, sessionHash: session?.idHash ?? null, pre, cookies: renewed });
     if (request.method === 'GET' || request.method === 'HEAD') return undefined;
     const type = String(request.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
     if (type !== 'application/json') {

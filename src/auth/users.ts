@@ -129,3 +129,18 @@ export async function checkPassword(store: Store, userId: number, password: stri
 export function recordLogin(store: Store, userId: number, now: Date = new Date()): void {
   store.db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now.toISOString(), userId);
 }
+
+/**
+ * Switches a team member on or off. Switching off signs them out everywhere and revokes the Claude
+ * connections they allowed, so nothing keeps acting with their role.
+ */
+export function setUserActive(store: Store, userId: number, active: boolean, now: Date = new Date()): void {
+  const at = now.toISOString();
+  store.tx(() => {
+    store.db.prepare('UPDATE users SET active = ?, updated_at = ? WHERE id = ?').run(active ? 1 : 0, at, userId);
+    if (active) return;
+    store.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+    store.db.prepare('DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE user_id = ?)').run(userId);
+    store.db.prepare('UPDATE oauth_grants SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(at, userId);
+  });
+}
