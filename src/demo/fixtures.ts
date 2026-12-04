@@ -174,6 +174,11 @@ export const DEMO_REPLIES: readonly DemoReply[] = [
   },
 ];
 
-/** Index of the person whose address bounced, and of the one who unsubscribed by link. */
-export const BOUNCED_PERSON = 42;
+/**
+ * Index of the person whose mailbox was full (a soft bounce: one hard bounce in 44 would cross the
+ * 2% limit and stop all sending, which is not the calm demo we want), of the one who asked by phone
+ * not to be emailed, and of the one who unsubscribed by link.
+ */
+export const MAILBOX_FULL_PERSON = 42;
+export const ASKED_BY_PHONE_PERSON = 45;
 export const UNSUBSCRIBED_PERSON = 8;

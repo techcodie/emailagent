@@ -12,7 +12,7 @@ import { publishUpdate, type NewUpdate } from '../updates/publish.js';
 import { emailHash } from '../util/crypto.js';
 import { localDay } from '../util/time.js';
 import { ApiHttpError } from '../web/api/context.js';
-import { BOUNCED_PERSON, DEMO_FEATURES, DEMO_REPLIES, DEMO_SETTINGS, demoPeople, UNSUBSCRIBED_PERSON, type DemoPerson } from './fixtures.js';
+import { ASKED_BY_PHONE_PERSON, DEMO_FEATURES, DEMO_REPLIES, DEMO_SETTINGS, demoPeople, MAILBOX_FULL_PERSON, UNSUBSCRIBED_PERSON, type DemoPerson } from './fixtures.js';
 
 type Row = Record<string, unknown>;
 
@@ -180,12 +180,12 @@ function seedEvents(s: Seeder, people: DemoPerson[], ids: number[], campaignId: 
     s.track('email_events', Number(result.lastInsertRowid));
   };
   for (let i = 0; i < EMAILED; i += 1) {
-    if (i === BOUNCED_PERSON) add(i, 'hard_bounce', 7, 6);
+    if (i === MAILBOX_FULL_PERSON) add(i, 'soft_bounce', 7, 6);
     else add(i, 'delivery', i < WAVE_ONE ? 8 : 7, 6);
   }
   CLICKERS.forEach((i, n) => add(i, 'click', n < 4 ? 7 : 6, 9));
   add(UNSUBSCRIBED_PERSON, 'unsubscribe', 6, 12);
-  suppress(s, people[BOUNCED_PERSON] as DemoPerson, ids[BOUNCED_PERSON] as number, 'hard_bounce', 7);
+  suppress(s, people[ASKED_BY_PHONE_PERSON] as DemoPerson, ids[ASKED_BY_PHONE_PERSON] as number, 'manual', 12);
   suppress(s, people[UNSUBSCRIBED_PERSON] as DemoPerson, ids[UNSUBSCRIBED_PERSON] as number, 'unsubscribed', 6);
 }
 
@@ -280,14 +280,14 @@ function seedThreads(s: Seeder, people: DemoPerson[], ids: number[], sent: { id:
   return out;
 }
 
+/** Matches the inbox's update titles; a reply labelled "other" is just "Reply from Vikram". */
 const LABEL_WORDS: Record<string, string> = {
   interested: 'interested',
-  question: 'a question',
+  question: 'has a question',
   wants_call: 'wants a call',
   not_interested: 'not interested',
   unsubscribe_request: 'asked to stop emails',
   out_of_office: 'out of office',
-  other: 'other',
 };
 
 function seedUpdates(s: Seeder, people: DemoPerson[], ids: number[], sent: { id: number; subject: string }, pending: { id: number; subject: string }, threads: Array<{ threadId: number; reply: (typeof DEMO_REPLIES)[number] }>): void {
@@ -301,7 +301,6 @@ function seedUpdates(s: Seeder, people: DemoPerson[], ids: number[], sent: { id:
     { kind: 'email.wave_sent', tone: 'good', title: `Wave 1 sent to ${WAVE_ONE} people`, href: `/emails/${sent.id}`, campaignId: sent.id, at: at(s, 8, 5, 45) },
     { kind: 'email.wave_sent', tone: 'good', title: `Wave 2 sent to ${EMAILED - WAVE_ONE} people`, href: `/emails/${sent.id}`, campaignId: sent.id, at: at(s, 7, 6, 5) },
     { kind: 'email.finished', tone: 'good', title: `Finished: sent to ${EMAILED} people`, href: `/emails/${sent.id}`, campaignId: sent.id, at: at(s, 7, 6, 6) },
-    { kind: 'contact.bounced', tone: 'attention', title: "An address bounced. Added to Do not email", href: `/contacts/${ids[BOUNCED_PERSON]}`, contactId: ids[BOUNCED_PERSON] ?? null, at: at(s, 7, 6, 42) },
     {
       kind: 'contact.unsubscribed',
       tone: 'neutral',
@@ -322,7 +321,7 @@ function seedUpdates(s: Seeder, people: DemoPerson[], ids: number[], sent: { id:
     list.push({
       kind: 'reply.received',
       tone: reply.label === 'interested' || reply.label === 'wants_call' ? 'good' : 'neutral',
-      title: `Reply from ${first}: ${LABEL_WORDS[reply.label] ?? 'other'}`,
+      title: LABEL_WORDS[reply.label] ? `Reply from ${first}: ${LABEL_WORDS[reply.label]}` : `Reply from ${first}`,
       body: reply.summary,
       href: `/inbox/${threadId}`,
       threadId,
