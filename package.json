@@ -1,0 +1,41 @@
+{
+  "name": "emailagent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Drafts one feature email a week from your own website, waits for a person to approve it, then sends it safely to contacts who opted in.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "bin": {
+    "outreach": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "cli": "tsx src/cli.ts",
+    "serve": "tsx src/cli.ts serve",
+    "mcp": "tsx src/mcp.ts",
+    "start": "node dist/cli.js serve"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "better-sqlite3": "^13.2.0",
+    "cheerio": "^1.2.0",
+    "croner": "^11.0.1",
+    "fastify": "^5.12.8",
+    "nodemailer": "^10.6.3",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.20.7",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
