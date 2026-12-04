@@ -22,8 +22,8 @@ const MAX_PROPOSALS = 12;
 const PARALLEL = 3;
 const IMAGES_PER_PAGE = 4;
 
-/** Pages that are never a feature of the product. */
-const NOT_FEATURES = /\/(login|log-in|signin|sign-in|signup|sign-up|register|account|cart|checkout|privacy|terms|legal|cookie|careers|jobs|contact|search|tag|tags|category|author|wp-|feed)(\/|$|\.)/i;
+/** Pages that are never a feature of the product (an "About us" page is about the company). */
+export const NOT_FEATURES = /\/(login|log-in|signin|sign-in|signup|sign-up|register|account|cart|checkout|privacy|terms|legal|cookie|careers|jobs|contact|contact-us|about|about-us|our-story|team|faq|faqs|press|search|tag|tags|category|author|wp-|feed)(\/|$|\.)/i;
 const ASSETS = /\.(css|js|json|xml|txt|pdf|zip|png|jpe?g|gif|webp|svg|ico|mp4|mp3)(\?|$)/i;
 
 export interface DiscoverDeps {

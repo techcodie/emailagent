@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FeatureView } from '../src/api/contract.js';
 import { loadConfig } from '../src/config.js';
 import { listFeatures } from '../src/db/features-repo.js';
-import { discoverFeatures, menuLinks } from '../src/features/discover.js';
+import { discoverFeatures, menuLinks, NOT_FEATURES } from '../src/features/discover.js';
 import type { LlmClient, LlmJsonRequest, LlmJsonResponse } from '../src/llm/client.js';
 import { addUser, signedIn, testApp } from './helpers/app.js';
 import { memoryStore, testEnv } from './helpers/config.js';
@@ -43,6 +43,13 @@ describe('features API', () => {
     expect(list.length).toBeGreaterThan(0);
     expect(list.every((f) => f.source === 'yaml')).toBe(true);
     expect((await b.post('/api/features', { name: 'x', url: 'https://www.example.com/x', audience: [], live: true, images: [] })).statusCode).toBe(403);
+  });
+});
+
+describe('pages that are never a feature', () => {
+  it('leaves out sign-in, contact, about and FAQ pages but keeps product pages', () => {
+    for (const path of ['/login', '/contact-us', '/about', '/about-us/', '/faq', '/privacy.html']) expect(NOT_FEATURES.test(path)).toBe(true);
+    for (const path of ['/rentals', '/fabric-library.html', '/features/tech-pack', '/aboutique']) expect(NOT_FEATURES.test(path)).toBe(false);
   });
 });
 
