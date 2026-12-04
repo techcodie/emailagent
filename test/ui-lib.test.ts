@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, buildRequestPath, createApiClient, queryString } from '../ui/lib/api.js';
-import { brandPalette, contrast, DARK_SURFACE, LIGHT_SURFACE } from '../ui/lib/colour.js';
+import { brandPalette, contrast, DARK_SURFACE, LIGHT_SURFACE, mixOver, parseHex } from '../ui/lib/colour.js';
 import { formatDate, formatDateTime, formatNumber, formatPercent, formatRelative, formatRupees, initials } from '../ui/lib/format.js';
 import { fillPattern, matchPattern, matchRoute, safeNextPath } from '../ui/lib/route-match.js';
 
@@ -152,7 +152,7 @@ describe('format helpers', () => {
 
 describe('brand colour', () => {
   const WHITE = '#FFFFFF';
-  const cases = ['#5B4CDB', '#FFD700', '#00A86B', '#E91E63', '#7F7F7F', '#111111', '#FFFFFF', 'not a colour'];
+  const cases = ['#5B4CDB', '#FFD700', '#00A86B', '#E91E63', '#B4236C', '#7F7F7F', '#111111', '#FFFFFF', 'not a colour'];
 
   it.each(cases)('picks AA colours for %s', (colour) => {
     const p = brandPalette(colour);
@@ -161,6 +161,9 @@ describe('brand colour', () => {
     expect(contrast(p.strongLight, LIGHT_SURFACE)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.strongDark, DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.strongDark, '#111114')).toBeGreaterThanOrEqual(4.5);
+    // Brand text on the brand's own soft chip in the dark theme (the demo's pink once read 4.49:1).
+    const rgb = parseHex(p.brand);
+    if (rgb) expect(contrast(p.strongDark, mixOver(rgb, DARK_SURFACE, 0.22))).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps a dark brand as it is with a white label, and puts dark text on a light one', () => {

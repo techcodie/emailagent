@@ -93,13 +93,23 @@ export function brandPalette(input: string | null | undefined): BrandPalette {
     onFill = WHITE;
   }
   const rgb = parseHex(brand) as Rgb;
+  // Brand text also sits on the brand's own soft chips, which are lighter than the dark hover row
+  // for a strong colour: it has to pass on whichever of the two is lighter.
+  const chipDark = mixOver(rgb, DARK_SURFACE, 0.22);
+  const darkHardest = contrast(chipDark, WHITE) < contrast(DARK_SURFACE, WHITE) ? chipDark : DARK_SURFACE;
   return {
     brand,
     fill,
     onFill,
     strongLight: adjustUntil(brand, LIGHT_SURFACE, 4.5, 'darker'),
-    strongDark: adjustUntil(brand, DARK_SURFACE, 4.5, 'lighter'),
+    strongDark: adjustUntil(brand, darkHardest, 4.5, 'lighter'),
     softLight: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.10)`,
     softDark: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
   };
+}
+
+/** The solid colour `fg` at `alpha` gives over the surface `bg` (how a soft chip really looks). */
+export function mixOver(fg: Rgb, bg: string, alpha: number): string {
+  const under = parseHex(bg) as Rgb;
+  return toHex({ r: fg.r * alpha + under.r * (1 - alpha), g: fg.g * alpha + under.g * (1 - alpha), b: fg.b * alpha + under.b * (1 - alpha) });
 }
