@@ -1,15 +1,15 @@
-/**
- * Import contacts. Stub page (owner: setup-settings); the owner replaces the body and keeps the default export.
- */
-import { EmptyState, PageHeader } from '../components/index.js';
+/** Import contacts: the import wizard on its own page. */
+import { Card, PageHeader } from '../components/index.js';
+import { navigate } from '../lib/router.js';
+import { ImportWizard } from './contacts/ImportWizard.js';
 
 export default function Page(_props: { params: Record<string, string> }) {
   return (
     <>
-      <PageHeader title="Import contacts" description="Bring in a spreadsheet of contacts who agreed to hear from you." />
-      <EmptyState icon="upload" title="Coming soon">
-        This page is being built. Everything else keeps working in the meantime.
-      </EmptyState>
+      <PageHeader title="Import contacts" back={{ href: '/contacts', label: 'Contacts' }} description="Bring in a spreadsheet of people. Only those who agreed to hear from you are ever emailed." />
+      <Card>
+        <ImportWizard onDone={() => navigate('/contacts')} />
+      </Card>
     </>
   );
 }
