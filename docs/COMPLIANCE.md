@@ -6,7 +6,7 @@ This page explains how the agent applies the plan's consent and sending rules. S
 
 - collecting consent on your sign-up form, with a notice;
 - writing Track B invites by hand;
-- reading replies;
+- answering replies (the Inbox brings them into the app with a suggested answer, but a person decides and presses Send);
 - answering people's requests about their data.
 
 ## Two tracks
@@ -19,6 +19,7 @@ This page explains how the agent applies the plan's consent and sending rules. S
 | What it says | One feature, one image, one link | A short personal note asking one thing: "May we email you about one platform feature every two weeks?" No image, no tracking, no follow-up chain |
 | Afterwards | They can unsubscribe at any time | "Yes": save the reply as proof and re-import the row with a consent record, so the person moves to Track A. "No", or no reply: no more marketing emails |
 
+In the app, Track A contacts show as **"Can be emailed"** and Track B contacts as **"Kept only (no consent)"**.
 **How the agent decides.** On import, a row is Track A (consent `granted`) only if it has all three of these:
 
 - a valid `consent_at` that is not in the future;
@@ -118,7 +119,7 @@ The plan's draft footer also has a "Change topics" link. The agent has no topics
 - **The footer link** opens a page: "Unsubscribe p****@example.com?", with one button. Pressing it does the same (`unsubscribe_page`). There is no login and no "are you sure?" maze. Opening the page alone changes nothing, so a mail scanner that follows links cannot unsubscribe anyone.
 - **Unsubscribe links never expire.** They are signed with `TOKEN_SECRET`, so that secret and the host in `PUBLIC_BASE_URL` must never change after the first send (see [SETUP.md](SETUP.md)).
 - **Timing.** The change is made in the same request. The send worker checks the list again right before every email, so even a send in progress skips the person.
-- **"Remove me" replies** go to `MAIL_REPLY_TO`. A person adds them within one working day: `outreach suppress <email> --reason remove_me_reply`. Yahoo allows at most 2 days.
+- **"Remove me" replies** go to `MAIL_REPLY_TO`. When the Inbox is connected to that mailbox, a reply that asks to stop ("unsubscribe", "remove me", "please don't email me" and similar) puts the address on the "do not email" list at once (reason `remove_me_reply`), withdraws the consent, and shows in the Inbox and in Updates. Code checks for those words as well as Claude, so the request is honoured even if Claude labels it differently. Without the Inbox, a person adds them within one working day: **Do not email** on the contact in the app, or `outreach suppress <email> --reason remove_me_reply`. Yahoo allows at most 2 days. Either way, someone should look at the Inbox every working day, because people word these requests in many ways.
 - **Test emails** (`test-send`, previews) use a preview unsubscribe link that removes nobody.
 
 ## The "do not email" list
@@ -129,18 +130,28 @@ The plan's draft footer also has a "Change topics" link. The agent has no topics
   | Reason | Added by |
   |---|---|
   | `unsubscribed` | One click, or the footer page |
-  | `hard_bounce` | SES (permanent bounces), or an SMTP "no such user" answer |
+  | `hard_bounce` | SES (permanent bounces), an SMTP "no such user" answer, or a permanent bounce report read from the mailbox by the Inbox |
   | `complaint` | SES; "not-spam" feedback is ignored |
-  | `remove_me_reply` | A person, with `outreach suppress` |
-  | `manual` | A person, with `outreach suppress` |
+  | `remove_me_reply` | The Inbox, when a reply asks to stop; or a person, with `outreach suppress` |
+  | `manual` | A person: **Do not email** in the app, `outreach suppress`, or through Claude (`mark_do_not_email`) |
   | `erased` | `outreach contacts erase` |
 
   Unsubscribes, complaints and "remove me" replies also withdraw the person's consent.
-- **Where it is checked:** on import (the row is not imported), when an approval locks the recipients, and again right before each email.
+- **Where it is checked:** on import (the row is not imported), when an approval locks the recipients, again right before each email, and before every reply sent from the Inbox or by Claude.
 - **Counts by reason:** `outreach contacts stats`, the admin page and the Monday report.
 - **Removing an entry** is only for fixing a mistake: `outreach unsuppress <email> --note <why>`, which is recorded in the audit log. A withdrawn consent stays withdrawn. The person is emailed again only after a fresh consent, dated after the withdrawal, is imported.
 - **Keep it in every tool:** if you also email these people from other tools, apply the list there too.
 - **For the lawyer:** how long may a minimal "do not email" entry be kept (plan 5.2)?
+
+## Replies and the Inbox
+
+The Inbox (see [INBOX.md](INBOX.md)) reads the mailbox the emails are sent from. What it means for people's data:
+
+- **Only mail about this work is stored:** replies to our emails, mail from people who are already contacts, and bounce reports. Everything else in the mailbox is ignored and never stored. The mailbox itself is only read: nothing is marked, moved or deleted.
+- **What Claude reads:** the reply text, without the person's name, email addresses, phone numbers, quoted earlier emails or signature, and at most 4,000 characters. The greeting is added only when a person sends the answer. Mention in your privacy notice that replies may be read by an AI service to sort them and suggest answers, with names and addresses removed. Without a Claude key, simple rules do this on the server and nothing leaves it.
+- **Answers are one-to-one.** A reply from the Inbox goes only to the person in that conversation, never to anyone on the "do not email" list, with no tracking. It answers their message; it is not a marketing email, so it does not count towards the one-a-week rule. A person always presses Send (or tells Claude to send, after reading the exact words).
+- **Bounces in the mailbox** count like bounces from SES: a permanent failure puts the address on the list and counts towards the automatic pause.
+- **For the lawyer:** does a written "yes" in a reply count as consent? The app never treats it as one: a person must add the contact with a consent record (how, when, and where the proof is).
 
 ## Erase requests and other data requests
 
@@ -150,6 +161,7 @@ People can ask to see, correct or delete their data by writing to `PRIVACY_EMAIL
   - It deletes the contact and consent records.
   - It replaces the address in past send records with `[erased]`.
   - It keeps only the hash on the "do not email" list (reason `erased`), so a future import skips the address and can never email the person again.
+  - It deletes their conversations in the Inbox, and mail from them is not kept again.
   - The audit entry records the contact id, not the address.
   - Copies in backups go when those backups expire (30 days in [SETUP.md](SETUP.md)).
 - **See:** the contact, the consent record and the sends:
@@ -166,7 +178,7 @@ People can ask to see, correct or delete their data by writing to `PRIVACY_EMAIL
   Bounce, complaint, click and unsubscribe events are stored against a hash of the address, never the address itself.
 - **Correct:** import a CSV row with the corrected details; contacts are matched by address. To change the address itself, erase the old one and import the new one.
 
-The agent never sends contact data to the AI: prompts hold page text, facts, feature and image records, and segment labels only.
+The agent never sends contact data to the AI: prompts for the weekly email hold page text, facts, feature and image records, and segment labels only. For a reply in the Inbox, Claude reads the reply text after the name, every email address and phone number, the quoted earlier emails and the signature have been removed (see below).
 
 ## Safe limits (plan 8.2)
 

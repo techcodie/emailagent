@@ -2,6 +2,8 @@
 
 One core, three front doors: a **CLI** for the team, a **web server** for approvals, unsubscribes, click links, bounce webhooks and the admin page, and an **MCP server** so an AI client (Claude Desktop, Claude Code) can prepare drafts. Contact data never leaves this server: the AI sees only our public pages, approved images and totals.
 
+Version 2 puts an **app** in front of the same core (served by the same web server at `/`, with a JSON API under `/api`), adds an **Inbox** that reads replies over IMAP, and opens the MCP server to Claude on the web, desktop and phone at `/mcp`, behind OAuth 2.1. See [Version 2](#version-2-the-app-settings-and-accounts) at the end of this page.
+
 ```
                  ┌──────────── weekly run (Mon 10:00 IST) ────────────┐
 features.yaml ─► pick ─► read page ─► facts + exact quotes ─► write ─► build ─► QA (code + AI)
@@ -446,3 +448,57 @@ Version 2 adds an app in the browser on top of everything above. The pipeline, t
 - `src/jobs/index.ts` lists extra scheduled jobs (inbox fetch, daily summary, push). They skip while setup is unfinished, and in demo mode unless they say otherwise.
 - Features live in the `features` table (`src/db/features-repo.ts`). `config/features.yaml` is imported once if it exists. Only images whose rights a person confirmed reach the writer.
 - Every email we send carries a Message-ID we chose and stored, so replies can be matched to it.
+
+### The app
+
+- `ui/` holds the app: Preact with TSX, bundled by esbuild (`ui/build.mjs`) into `dist/ui` with hashed file names. `src/web/spa.ts` serves it at `/` for every app route, with the service worker (`ui/sw.ts`), the icons, and a web manifest that carries the company's name and brand colour, so it can be installed to a phone's home screen.
+- `scripts/start.mjs` (`npm start`) builds the server and the app when `dist` is missing or older than the code, then runs `serve`.
+- Every response carries a strict Content-Security-Policy (`default-src 'self'`, no inline scripts, nothing from other sites). Endpoints that show an incoming email's HTML set their own, stricter policy for a sandboxed frame.
+- The app talks only to `/api`, with types shared through `src/api/contract.ts`. Pages live in `ui/pages/`, shared parts in `ui/components/`, and the router, session, theme and push helpers in `ui/lib/`. The brand colour is darkened only where text on it could not reach WCAG AA contrast, in light and dark (`ui/lib/colour.ts`).
+
+### The setup wizard and demo data
+
+- `src/setup/` decides which setup step comes next from what is already saved (`state.ts`, `steps.ts`), and holds the mail presets (`mail-presets.ts`). The test buttons send a real test email and open a real IMAP connection, then report in plain words.
+- `src/demo/` seeds an invented costume platform and records every row it made in `demo_rows`. While `demo_mode` is set in `meta`, the effective config forces `MAIL_TRANSPORT=file`, and jobs that would reach the outside skip. "Remove demo data" deletes exactly the recorded rows, children before parents. Seeding refuses to run over real contacts.
+
+### The inbox
+
+```
+IMAP mailbox ──(every 2 min, "Check now")──► fetch.ts: new UIDs since the last run, in batches of 25
+   │                                             │
+   │                              parse.ts (mailparser) ─► bounces.ts ─► hard bounce: "do not email" + pause check
+   │                                             │
+   │                              match.ts: In-Reply-To / References ─► a Message-ID we sent? a known contact?
+   │                                             │ neither: dropped, never stored
+   │                              clean.ts: strip names, addresses, phone numbers, quotes, signatures
+   │                                             │
+   │                              triage.ts (Claude) or rules.ts (offline): label, summary, suggested answer
+   │                                             │ stop request ─► "do not email" at once
+   ▼                              threads.ts: our email first, then every reply in order
+ send.ts ◄── Send (a person, or Claude with confirm: true): threaded reply, Sent copy over IMAP when possible
+```
+
+- `src/inbox/mailbox.ts` is the small `Mailbox` interface. `imap-mailbox.ts` implements it with imapflow; `memory-mailbox.ts` is the in-memory fake the tests use through `setMailboxFactory()`.
+- The mailbox is opened read-only. The position is kept in `meta` (`imap_uid_validity`, `imap_last_uid`); a changed UIDVALIDITY starts again from the last 14 days. One run reads at most 200 messages and skips very large ones before downloading them, so a full mailbox never fills a small server's memory.
+- Suggested answers may use only facts already stored for the company's pages. After Claude answers, code checks that links point to the company's own site and that every number, price or date appears in a fact; otherwise a safe template answer is used, with a note.
+- Every email we send gets a Message-ID we chose, stored on the send row, so `match.ts` can find the email and the person a reply belongs to.
+- Incoming HTML is cleaned with sanitize-html and served only to a sandboxed frame without scripts; remote images stay blocked until the person asks for them.
+- More in [INBOX.md](INBOX.md).
+
+### Claude: OAuth 2.1 and MCP over HTTP
+
+- `src/web/api/oauth.ts` serves the metadata documents (RFC 9728 and RFC 8414), registration (RFC 7591), `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`. The logic is in `src/oauth/`: `register.ts`, `authorize.ts` (checks the request and parks it until the person presses Allow on `/connect/allow` in the app), `token.ts` (codes with PKCE S256, rotating refresh tokens with reuse detection), `bearer.ts` (checks the access token on `/mcp`) and `repo.ts` (clients, requests, grants, codes and tokens, stored as SHA-256 hashes).
+- `src/mcp/http.ts` serves `/mcp` with the SDK's `StreamableHTTPServerTransport`, stateless, with JSON answers. Each call builds a fresh MCP server bound to the person behind the token, so the tools act with that person's role. Without a valid token it answers 401 with `WWW-Authenticate` pointing at the protected resource metadata.
+- `src/mcp/tools-v2.ts` holds the tools. Inputs are checked with zod. Text from incoming emails comes back wrapped as `{"untrusted": {...}}`. Calls and sent replies are rate-limited per connection, and every action is audited as `claude (<app name>) for <person>`.
+- `src/mcp.ts` is the stdio server for local use. It serves the same tools as the owner.
+- A test runs the whole flow with the SDK's own client and OAuth client provider: discovery, registration, sign-in, Allow, token, tool calls, refresh, and the end of access once the app is removed in Connected apps (`test/mcp-oauth-flow.test.ts`).
+
+### Notifications
+
+- `src/push/vapid.ts` makes the VAPID key pair on first use (the private key is an encrypted secret) and signs the ES256 JWT with `node:crypto`. Pushes carry no payload.
+- `src/jobs/push-dispatch.ts` reads new rows in `updates` after the last one it handled, maps them to the five push kinds (approval needed, interested reply, sending paused, weekly report ready, inbox failing), and pushes to the subscriptions of the people each kind is for. The service worker then fetches the newest updates and shows them.
+- `src/summary/daily.ts` and `src/jobs/daily-summary.ts` send the optional daily summary email (off by default).
+
+### On a server
+
+`Dockerfile` builds in stages and runs as the `node` user with one volume, `/data`, and a health check on `/health`. `docker-compose.yml` puts Caddy (`deploy/Caddyfile`) in front for automatic https on `DOMAIN`; the app's port is not published. See [SETUP.md](SETUP.md).

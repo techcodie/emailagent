@@ -170,6 +170,8 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 - Anyone who gets hold of an approver's email can approve as that approver, so do not forward approval emails.
 - When the platform's super-admin panel exists, the approval page can move behind its login, calling the same `approveCampaign`.
 
+**Version 2.** The app adds accounts (entry 12). An approver can now also approve inside the app, under the same rule: the approval binds the content fingerprint of the version the page showed them, and fails if the draft changed since. The signed link keeps working for one-tap approval from the email.
+
 ## 10. Version 2: settings in the database, the environment still wins
 
 **Decision.** Settings are edited in the app and saved in the database. A non-empty environment variable always wins over a saved setting.
@@ -205,3 +207,97 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 **Why.** Actions come from the command line, the scheduler, Claude and the app. Hooking the one place they all write means nothing is missed, and no part has to remember to announce itself.
 
 **Price.** Update titles are written when the event happens, so renaming an email later does not change old updates. That is how a timeline should read anyway.
+
+## 14. The app is served by the same server, built with Preact and esbuild
+
+**Decision.** The app is a single page in Preact and TSX, bundled by esbuild into `dist/ui` and served at `/` by the same Fastify server. No CDN, and a strict Content Security Policy (`default-src 'self'`). `npm start` builds it when it is missing or older than the code.
+
+**Why.**
+
+- One process and one address: nothing else to install, start or keep in step.
+- Preact is small, so the app opens fast on a phone over mobile data. esbuild is a dev dependency only, and builds the app quickly on the server itself.
+- Everything comes from our own server, so the browser can refuse any script from elsewhere. That matters on pages that show text from incoming emails.
+- A web app installed to the home screen gives Sir an app icon and notifications without an app store.
+
+**Price.** We keep our own small router and components instead of a large UI kit. The app works only with the server running, which is always true here.
+
+## 15. The inbox reads the sending mailbox over IMAP, and only reads
+
+**Decision.** The app connects to the mailbox the emails are sent from (with Amazon SES, the reply-to mailbox) over IMAP, every 2 minutes and on "Check now". It never marks mail as read, moves or deletes it. It keeps only replies to our emails, mail from known contacts and bounce reports, and ignores everything else.
+
+**Why.**
+
+- Sir should never need his mail app for this work, and the replies arrive in that mailbox anyway.
+- IMAP works with every provider he might use (Google Workspace, Zoho, his host), with no app to approve at Google or Microsoft.
+- Read-only means his mail app shows everything as before, and the app can never lose a message.
+- Keeping only mail about this work means other customers' mail never enters the database.
+
+**Price.** It needs a mailbox password or app password. Microsoft 365 often blocks password sign-in for IMAP, so the setup says so and suggests another option or the IT person. Replies show within about 2 minutes, not instantly.
+
+## 16. Replies are matched by a Message-ID we choose
+
+**Decision.** Every email we send carries a Message-ID we chose and stored. A reply is linked to the email and the person through its `In-Reply-To` and `References` headers. Mail from a known contact without those headers is kept too.
+
+**Why.** It is exact. Matching on subjects or names guesses, and a wrong guess could show one person's reply under another's name or send an answer to the wrong person.
+
+**Price.** A reply from a mail app that drops those headers, sent from an address that is not a contact, is not kept. That is rare, and safer than guessing.
+
+## 17. Claude suggests answers, a person sends them
+
+**Decision.** For each reply, Claude gives a label, a one-line summary and a suggested answer. The answer may only use facts already read from the company's website. Code then checks that every link points to the company's site and every number, price or date appears in a fact used; if not, a simple safe answer is used instead. Nothing is sent until a person presses Send (or tells Claude to send, with `confirm: true`). A stop request ("remove me", "unsubscribe") is acted on at once, and code checks for those words too, so it is honoured even if Claude labels it differently.
+
+**Why.** A wrong price or a made-up promise in a reply costs more than the time saved. The same rule as the weekly email applies: facts only from our own pages, and a person decides. Stop requests are the exception, because waiting to honour them is the risk.
+
+**Price.** Answers to unusual questions are often "I'll check and come back to you", and need a person to finish them.
+
+## 18. Incoming email is never trusted
+
+**Decision.** Incoming emails show as plain text. "Show original formatting" opens a sanitised copy in a sandboxed frame with no scripts, and pictures from the internet stay blocked until "Show images". Before Claude reads a reply, names, addresses, phone numbers, quoted earlier emails and signatures are removed. Text from emails reaches Claude marked as untrusted.
+
+**Why.** Anyone can send an email. A message must not be able to run code in the app, tell the sender that it was opened, show contacts' details to the AI, or give Claude instructions.
+
+**Price.** Some emails look plainer than in a mail app until you press "Show original formatting".
+
+## 19. Our own OAuth 2.1 server for the Claude connector
+
+**Decision.** `/mcp` is protected by an OAuth 2.1 authorisation server inside the app: dynamic client registration, authorisation code with PKCE (S256 only), exact redirect address matching, opaque access tokens for 1 hour and rotating refresh tokens for 30 days, all stored as hashes. People sign in with their app account and press Allow. Settings → Connected apps removes a connection at once.
+
+**Why.**
+
+- Claude's custom connectors expect exactly this: discovery through the metadata documents, registration, then sign-in in the browser. With it, connecting is "paste the address, sign in, Allow", on the web, desktop and phone.
+- The connection carries the person's own role, so a viewer's Claude can only read, and switching a person off ends their Claude too.
+- No outside identity service: nothing more to sign up for or pay, and no other company sees who uses it.
+
+**Price.** It is security code we own. It follows the RFCs closely, refuses anything it does not need (plain PKCE, implicit flow, loose redirect matching), and a test runs the whole flow with the MCP SDK's own client and OAuth provider.
+
+## 20. Claude's tools never approve, resume or change settings
+
+**Decision.** The tools can read, draft, start a weekly draft, send a reply inside an existing conversation (with `confirm: true`, rate-limited, never to Do not email), add a contact only with a consent record, pause and stop. Approving a weekly email, switching sending back on and changing settings stay in the app. `get_email` returns the approval link, not an approval.
+
+**Why.** An approval binds the exact content a person read. A chat summary of an email is not the email. Resuming after an automatic pause needs a person to look at why it paused and write a note. Stopping, on the other hand, should be easy from anywhere.
+
+**Price.** One tap in the app for those actions, which is the point.
+
+## 21. Web Push without a payload, signed with node:crypto
+
+**Decision.** Notifications to installed apps use Web Push with an empty message. The VAPID token is signed with ES256 from `node:crypto`. When a push arrives, the service worker asks our server for the newest updates and shows them.
+
+**Why.** No web-push package and no third-party notification service. With no payload there is no message encryption to get right, and no text about contacts or emails passes through the browser makers' push servers.
+
+**Price.** One extra request per notification. On an iPhone, notifications need the app added to the home screen first.
+
+## 22. Demo data lives in the same database, marked and removable
+
+**Decision.** "Look around with demo data" (and `outreach demo`) fills the real database with an invented costume platform and records every row it made. A banner says "Demo data". "Remove demo data" deletes exactly those rows and opens the setup at the company step. In demo mode every email goes to a file instead of being sent, and background jobs that would reach the outside skip. It refuses to load over real contacts.
+
+**Why.** Sir can see every screen with believable numbers before he sets anything up, on the same code he will really use. Offline mode with the file transport is enough.
+
+**Price.** The seeder and its removal must keep up with every new table. A test checks that removal takes away exactly the demo rows.
+
+## 23. Docker with Caddy for a server
+
+**Decision.** A Dockerfile and `docker-compose.yml` run the app behind Caddy, which gets and renews the https certificate for the domain by itself. One volume holds all the app's data. The app has no port of its own on the internet.
+
+**Why.** A server with https is needed for Claude on the phone and for notifications, and this makes it one command for whoever sets it up. One volume makes backups simple.
+
+**Price.** The server needs Docker. The PM2 and nginx path in [SETUP.md](SETUP.md) still works for anyone who prefers it.

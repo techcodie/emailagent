@@ -1,6 +1,14 @@
 # Going live
 
-This guide takes the agent from a laptop trial to real sending. It follows the setup checklist in section 4 of the plan.
+This guide takes the app from a laptop trial to real sending. It follows the setup checklist in section 4 of the plan. Most of it is now done in the app's setup and Settings; this page explains the parts outside the app, and what to type where.
+
+1. [A small server with your domain and https](#the-server-the-easy-way-docker-on-a-small-vps) (Docker and Caddy)
+2. [Your email account, provider by provider](#your-email-account-provider-by-provider)
+3. [The sending domain](#1-the-sending-domain), and [SPF, DKIM and DMARC](#2-spf-dkim-and-dmarc)
+4. [Amazon SES](#3-amazon-ses-in-mumbai-ap-south-1), for bigger lists
+5. [Backups](#5-backups-of-dataoutreachdb)
+6. [Claude](#6-claude-credentials)
+7. [Before the first real send](#7-before-the-first-real-send)
 
 In the examples, `example.com` is your domain:
 
@@ -8,7 +16,9 @@ In the examples, `example.com` is your domain:
 - `bounce.mail.example.com` is the bounce subdomain SES uses;
 - `outreach.example.com` is the server.
 
-Work through the steps in order. Ask for SES production access (step 3) on day one, because AWS can take a few days to answer.
+**Where settings go.** Names in capitals, such as `MAIL_FROM`, are settings. You set them in the app (Settings), or in the server's environment or a `.env` file. When both have a value, the server's wins, and the app shows the field as "Set on the server". Passwords and keys saved in the app are kept encrypted.
+
+If you use Amazon SES, ask for production access (step 3) on day one, because AWS can take a few days to answer.
 
 ## The server the easy way: Docker on a small VPS
 
@@ -57,17 +67,40 @@ DOMAIN=outreach.example.com docker compose up -d --build
 
 The data volume stays as it is. The database upgrades itself when the new version starts.
 
+## Your email account, provider by provider
+
+The app sends the weekly emails and your replies from one email account, and reads the replies from its mailbox. You set it up in the setup wizard, or later in **Settings → Email account**: choose your provider, and the server names and ports are filled in for you. Then press **Send me a test email** and **Check the inbox connection**. Both must pass.
+
+**Which to choose.** An ordinary mailbox (Google Workspace, Zoho, your host's) is fine for a small list of people who said yes. Mailbox providers limit how much one mailbox may send in a day, and they are not built for bulk email; Microsoft, for one, says bulk commercial email belongs on a separate sending service. So for more than a few hundred contacts, send through Amazon SES (step 3) and connect your normal mailbox for the replies.
+
+| Provider | Sending (SMTP) | Reading replies (IMAP) | What you need |
+|---|---|---|---|
+| Gmail or Google Workspace | `smtp.gmail.com`, port 465, TLS | `imap.gmail.com`, port 993 | An **app password**, not your normal password. App passwords need 2-Step Verification, which you turn on first in your Google Account under Security. Then make one at <https://myaccount.google.com/apppasswords> (name it "Outreach") and paste the 16 letters. On Google Workspace, the admin may have to allow app passwords |
+| Zoho Mail | `smtp.zoho.in`, port 465, TLS | `imap.zoho.in`, port 993 | Your full Zoho address and password, or an application-specific password if two-factor sign-in is on (Zoho Accounts → Security). Switch IMAP access on in Zoho Mail settings → Mail Accounts. An account opened on zoho.com uses `zoho.com` in both names |
+| Microsoft 365 or Outlook | `smtp.office365.com`, port 587, STARTTLS | `outlook.office365.com`, port 993 | Your full work address and password. **Microsoft often blocks password sign-in for apps like this one.** Your IT person may need to switch on "Authenticated SMTP" (and IMAP) for this mailbox in the Microsoft 365 admin centre. If they cannot, use Zoho Mail or Amazon SES for sending |
+| Amazon SES | `email-smtp.ap-south-1.amazonaws.com`, port 587, STARTTLS | None: SES only sends | The SMTP user name and password from the SES console (step 3), not your Amazon sign-in. Set **Replies go to** to a mailbox you read, then turn on **Show replies in the app** and connect that mailbox's IMAP server |
+| Hostinger | `smtp.hostinger.com`, port 465, TLS | `imap.hostinger.com`, port 993 | Your full address and the mailbox password. hPanel → Emails → "Connect apps and devices" shows them |
+| GoDaddy | `smtpout.secureserver.net`, port 465, TLS | `imap.secureserver.net`, port 993 | Your full address and the mailbox password. If it is "Microsoft 365 from GoDaddy", choose Microsoft 365 instead |
+| Any other provider | From its help pages | From its help pages | Look for "SMTP server" and "IMAP server". Port 465 uses TLS, 587 uses STARTTLS, 993 is the usual IMAP port. Your website person can tell you in a minute |
+
+Good to know:
+
+- **The inbox only reads.** It never marks mail as read, moves or deletes it, so your mail app shows everything as before. It keeps only replies to your weekly emails, mail from your contacts and bounce reports. See [INBOX.md](INBOX.md).
+- **Sent copies.** Replies you send from the app are saved in the mailbox's Sent folder when possible. Gmail does this by itself, and SES has no mailbox, so the app skips it for those.
+- **If a test fails,** the app says why in plain words: a wrong password, a blocked sign-in, or a server it cannot reach. Server names that point inside your own network are refused, for safety.
+- **On a server,** the same settings can come from the environment: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (or a whole `SMTP_URL`) and `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER`.
+
 ## 1. The sending domain
 
-- **Use a subdomain** for these emails, such as `mail.example.com`, so that their reputation stays apart from your everyday mail. In `.env`:
+- **Use a subdomain** for these emails, such as `mail.example.com`, so that their reputation stays apart from your everyday mail. In the app this is **Sender address** and **Replies go to** in Settings → Email account; on the server, for example in `.env`:
 
   ```ini
   MAIL_FROM=Example Platform <hello@mail.example.com>
   MAIL_REPLY_TO=team@example.com
   ```
 
-- **`MAIL_REPLY_TO` must be an inbox a person reads.** Replies such as "please remove me" arrive there, and they must go on the "do not email" list within one working day (see [COMPLIANCE.md](COMPLIANCE.md)).
-- **Fill in the footer settings:** `PLATFORM_NAME`, `COMPANY_LEGAL_NAME`, `POSTAL_ADDRESS` and `PRIVACY_EMAIL`. They appear in every email.
+- **`MAIL_REPLY_TO` must be a mailbox the app can read, or a person reads.** Replies arrive there. When the Inbox is connected to it, "please remove me" replies go on the "do not email" list at once, and the rest wait in the Inbox. Without the Inbox, a person must add those requests within one working day (see [COMPLIANCE.md](COMPLIANCE.md)).
+- **Fill in the footer settings** in Settings → Company (`PLATFORM_NAME`, `COMPANY_LEGAL_NAME`, `POSTAL_ADDRESS` and `PRIVACY_EMAIL`). They appear in every email.
 
 ## 2. SPF, DKIM and DMARC
 
@@ -101,7 +134,7 @@ Gmail, Yahoo and Outlook.com require bulk senders to pass SPF and DKIM, and to h
    - **Bounces and complaints:** they go straight to the "do not email" list, and sending pauses by itself at 2% hard bounces or 0.1% complaints.
    - **Unsubscribing:** one click (RFC 8058), plus a link in every footer.
    - **Volume:** how often you send and how many emails, with a sample email. `outreach show <id> --html sample.html` saves one.
-5. **SMTP credentials.** In "SMTP settings", create SMTP credentials. They are not your AWS access keys. Then set:
+5. **SMTP credentials.** In "SMTP settings", create SMTP credentials. They are not your AWS access keys. In the app, choose **Amazon SES** in Settings → Email account and paste the SMTP user name and password; then connect the mailbox your replies go to (see [Your email account](#your-email-account-provider-by-provider)). Or, on the server, set:
 
    ```ini
    MAIL_TRANSPORT=smtp
@@ -132,7 +165,7 @@ Gmail, Yahoo and Outlook.com require bulk senders to pass SPF and DKIM, and to h
 
 ## 4. The server: a VPS with Node 22, PM2 and nginx
 
-Any small Linux server will do: 1 GB of memory is enough, and 2 GB is comfortable.
+If you used Docker above, skip this step: Caddy already does the https part. This is the other way, without Docker. Any small Linux server will do: 1 GB of memory is enough, and 2 GB is comfortable. Start it with `npm start` (which builds the app) or `node dist/cli.js serve` under PM2.
 
 1. **Node 22.** Install Node 22.12 or later, for example from nodejs.org, NodeSource or nvm.
 2. **The app.** Run it as its own user, for example `outreach`, in `/srv/emailagent`:
@@ -205,6 +238,8 @@ Any small Linux server will do: 1 GB of memory is enough, and 2 GB is comfortabl
 
 ## 5. Backups of data/outreach.db
 
+**With Docker,** use the backup commands in the Docker section above. Either way, keep the whole data folder safe, not only the database: the `token-secret` file in it is the only key to the passwords and the Claude key saved in the app.
+
 Everything the agent knows is in `data/outreach.db`: contacts, consent records, the "do not email" list, campaigns, sends and the audit log. The agent creates the `data` folder readable by its owner only (`0700`), and the database and its files `0600`; with `MAIL_TRANSPORT=file`, the outbox and its `.eml` files are kept the same way. While the server runs, SQLite also keeps `-wal` and `-shm` files next to it, so never copy the file directly. Use SQLite's online backup instead (`sudo apt install sqlite3`), for example in `/usr/local/bin/outreach-backup`. Its `umask 077` keeps the backups private too:
 
 ```sh
@@ -233,8 +268,9 @@ Run it every night from the `outreach` user's crontab: `30 2 * * * /usr/local/bi
 
 ## 6. Claude credentials
 
-The writer, the facts step and the QA review use Claude through the Anthropic API. Give the agent credentials in one of two ways:
+The writer, the facts step, the QA review and the Inbox (labels, summaries and suggested answers) use Claude through the Anthropic API. Give the app credentials in one of these ways:
 
+- **In the app,** open Settings → Claude (or the Claude step of the setup), paste a key from the Claude Console and press Save. It is kept encrypted and shows as "Saved, ends in 4f2a". "Try without AI for now" switches to offline mode: emails are built from sentences on your page, and replies get simple labels and ready-made answers. Settings → Claude also shows this month's AI cost.
 - **On your own computer,** run `ant auth login` once. The Anthropic SDK finds that login.
 - **On the server,** set `ANTHROPIC_API_KEY` in `.env`.
 
@@ -264,6 +300,9 @@ Then:
 
 **Then test** (plan 4.8):
 
+- [ ] In Settings → Email account, **Send me a test email** and **Check the inbox connection** both pass.
+- [ ] Reply to a test email from one of your test inboxes. Within about 2 minutes the reply shows in the Inbox with a label and a suggested answer. Reply "please remove me" from another: it shows as an unsubscribe request, and the address is on Do not email.
+- [ ] Open the app on your phone, add it to the home screen, and switch on notifications in Settings → Notifications.
 - [ ] Set up test inboxes the team owns: Gmail, Outlook.com, Yahoo and iCloud, plus one Google Workspace and one Microsoft 365 business address. List them in `TEST_EMAILS`.
 - [ ] Draft without asking anyone (`outreach draft --no-approval`), then run `outreach test-send <id>`. It goes only to the approvers and `TEST_EMAILS`, with "[Test]" in the subject.
 - [ ] For each inbox, check that:
