@@ -196,7 +196,7 @@ function Wizard(props: { step: WizardStep | null }) {
   };
   const skippable = def.id !== 'company' && def.id !== 'done';
   const back = index > 0 ? WIZARD[index - 1] : undefined;
-  const footer = (primary?: ComponentChildren) => (
+  const footer = (primary?: ComponentChildren, allowSkip = true) => (
     <div class="wizard-foot">
       {back ? (
         <Button variant="quiet" icon="arrow-left" onClick={() => goTo(back.id)}>
@@ -206,7 +206,7 @@ function Wizard(props: { step: WizardStep | null }) {
         <span />
       )}
       <div class="row">
-        {skippable && (
+        {skippable && allowSkip && (
           <Button variant="quiet" loading={skipping} onClick={() => void skip()}>
             Skip for now
           </Button>
@@ -316,7 +316,7 @@ interface Person {
   email: string;
 }
 
-function ApproversStep(props: { state: SetupState; onDone: (state: SetupState) => void; footer: (primary?: ComponentChildren) => ComponentChildren }) {
+function ApproversStep(props: { state: SetupState; onDone: (state: SetupState) => void; footer: (primary?: ComponentChildren, allowSkip?: boolean) => ComponentChildren }) {
   const saving = useSaving();
   const [includeMe, setIncludeMe] = useState(true);
   const [people, setPeople] = useState<Person[]>([]);
@@ -342,6 +342,7 @@ function ApproversStep(props: { state: SetupState; onDone: (state: SetupState) =
           <Button variant="primary" iconRight="arrow-right" onClick={() => props.onDone(invites.state)}>
             Continue
           </Button>,
+          false,
         )}
       </div>
     );

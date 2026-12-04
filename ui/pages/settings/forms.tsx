@@ -22,7 +22,7 @@ import type {
 } from '../../../src/api/contract.js';
 import { Banner, Button, Checkbox, Chip, Field, Icon, Select, Switch, TextField, useToast } from '../../components/index.js';
 import { api, ApiError, errorMessage } from '../../lib/api.js';
-import { formatRupees } from '../../lib/format.js';
+import { count, formatRupees } from '../../lib/format.js';
 import { useApi } from '../../lib/hooks.js';
 import './settings.css';
 
@@ -177,7 +177,7 @@ function GroupsEditor(props: { value: CompanySettingsInput['segments']; counts: 
             return (
               <div class="row" key={s.id ?? `new-${i}`}>
                 <input class="input grow" aria-label={`Group ${i + 1}`} value={s.label} readOnly={props.locked} onInput={(e) => update(i, e.currentTarget.value)} />
-                {known && <span class="cell-sub nowrap">{known.contacts} contacts</span>}
+                {known && <span class="cell-sub nowrap">{count(known.contacts, 'contact')}</span>}
                 {!props.locked && props.value.length > 1 && !(known && known.contacts > 0) && (
                   <Button size="sm" variant="quiet" icon="trash" aria-label={`Remove ${s.label || 'group'}`} onClick={() => props.onValue(props.value.filter((_, j) => j !== i))} />
                 )}
