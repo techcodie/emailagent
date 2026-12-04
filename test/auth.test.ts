@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, passwordProblem, verifyPassword } from '../src/auth/passwords.js';
 import { issueInvite, setUserActive } from '../src/auth/users.js';
-import { createApiContext } from '../src/web/api/context.js';
 import { addUser, browser, PASSWORD, signedIn, testApp } from './helpers/app.js';
 
 describe('passwords', () => {
@@ -133,8 +132,7 @@ describe('password change, invites and roles', () => {
   it('gives 401 before sign-in and 403 to a role that is too low', async () => {
     const { app, rt } = testApp();
     await addUser(rt, 'viewer@example.com', 'viewer', 'Vik');
-    // An approver route, registered the way every plugin registers its routes.
-    createApiContext(app, rt).route('POST /api/inbox/check-now', 'approver', () => ({ checked: 0, newThreads: 0, newMessages: 0, at: new Date().toISOString() }) as never);
+    // POST /api/inbox/check-now is an approver route (the inbox plugin registers it).
     const anon = await app.inject({ method: 'GET', url: '/api/updates' });
     expect(anon.statusCode).toBe(401);
     expect((anon.json() as { error: { code: string } }).error.code).toBe('not_signed_in');
