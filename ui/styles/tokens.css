@@ -23,7 +23,7 @@
 
   /* Brand (runtime) */
   --brand: #5B4CDB; --brand-fill: #5B4CDB; --on-brand: #ffffff;
-  --brand-strong-light: #5143D0; --brand-strong-dark: #A79DF5;
+  --brand-strong-light: #5B4CDB; --brand-strong-dark: #887DE5;
   --brand-soft-light: rgba(91, 76, 219, 0.10); --brand-soft-dark: rgba(91, 76, 219, 0.22);
 
   /* Tones */

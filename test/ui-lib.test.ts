@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, buildRequestPath, createApiClient, queryString } from '../ui/lib/api.js';
-import { brandPalette, contrast, DARK_SURFACE } from '../ui/lib/colour.js';
+import { brandPalette, contrast, DARK_SURFACE, LIGHT_SURFACE } from '../ui/lib/colour.js';
 import { formatDate, formatDateTime, formatNumber, formatPercent, formatRelative, formatRupees, initials } from '../ui/lib/format.js';
 import { fillPattern, matchPattern, matchRoute, safeNextPath } from '../ui/lib/route-match.js';
 
@@ -158,7 +158,9 @@ describe('brand colour', () => {
     const p = brandPalette(colour);
     expect(contrast(p.fill, p.onFill)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.strongLight, WHITE)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.strongLight, LIGHT_SURFACE)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(p.strongDark, DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(p.strongDark, '#111114')).toBeGreaterThanOrEqual(4.5);
   });
 
   it('keeps a dark brand as it is with a white label, and puts dark text on a light one', () => {

@@ -83,7 +83,7 @@
 .switch input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :root[data-theme="dark"] .switch input:not(:checked) { background: #3a3a44; }
 
-.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-sunken); border: 1px solid var(--border); }
+.segmented { display: inline-flex; align-self: flex-start; max-width: 100%; overflow-x: auto; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-sunken); border: 1px solid var(--border); }
 .segmented button { border: 0; background: transparent; color: var(--text-2); font-size: var(--t1); font-weight: var(--w-semibold); padding: 6px 12px; min-height: 32px; border-radius: 7px; display: inline-flex; align-items: center; gap: 6px; transition: background-color var(--d-fast) var(--ease), color var(--d-fast) var(--ease); }
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-checked="true"], .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
@@ -216,13 +216,14 @@ button.list-row { width: 100%; text-align: left; border-left: 0; border-right: 0
 .stepper-step.done .stepper-mark { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand); }
 .stepper-step.current .stepper-mark { border-color: var(--brand); color: var(--brand-strong); box-shadow: 0 0 0 4px var(--brand-soft); }
 .stepper-step.problem .stepper-mark { border-color: var(--problem); color: var(--problem-text); box-shadow: 0 0 0 4px var(--problem-soft); }
+.stepper-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stepper-label { font-size: var(--t1); font-weight: var(--w-semibold); color: var(--text-2); padding-right: var(--s2); }
 .stepper-step.current .stepper-label, .stepper-step.done .stepper-label { color: var(--text); }
 .stepper-note { font-size: 12.5px; color: var(--text-3); padding-right: var(--s2); }
 .stepper-vertical { flex-direction: column; gap: 0; }
 .stepper-vertical .stepper-step { flex-direction: row; align-items: flex-start; gap: var(--s3); padding-bottom: var(--s4); }
 .stepper-vertical .stepper-step::before { top: 30px; bottom: 2px; left: 13px; right: auto; width: 2px; height: auto; }
-.stepper-vertical .stepper-text { display: flex; flex-direction: column; padding-top: 3px; }
+.stepper-vertical .stepper-text { padding-top: 3px; }
 
 /* ---------- Timeline ---------- */
 .timeline { display: flex; flex-direction: column; }

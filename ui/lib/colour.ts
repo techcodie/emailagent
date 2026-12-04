@@ -16,9 +16,9 @@ export interface BrandPalette {
   fill: string;
   /** Text on `fill`: white or near-black, whichever reads better. */
   onFill: string;
-  /** Brand text and focus rings on light surfaces: at least 4.5:1 on white. */
+  /** Brand text and focus rings on light surfaces: at least 4.5:1 on the greyest of them. */
   strongLight: string;
-  /** Brand text and focus rings on dark surfaces: at least 4.5:1 on the dark page colour. */
+  /** Brand text and focus rings on dark surfaces: at least 4.5:1 on the lightest of them. */
   strongDark: string;
   /** A faint wash of the brand for selected rows and soft chips, light and dark. */
   softLight: string;
@@ -28,8 +28,13 @@ export interface BrandPalette {
 export const DEFAULT_BRAND = '#5B4CDB';
 const WHITE = '#FFFFFF';
 const INK = '#111111';
-/** The dark theme's page colour (keep in step with --gray-950 in tokens.css). */
-export const DARK_SURFACE = '#111114';
+/**
+ * The surfaces brand text sits on that are hardest to read against: hover rows and soft chips in
+ * the light theme, hover rows in the dark one (keep in step with tokens.css). Passing on these
+ * means passing on every lighter (or darker) surface too.
+ */
+export const LIGHT_SURFACE = '#ECECF0';
+export const DARK_SURFACE = '#232329';
 
 export function parseHex(input: string): Rgb | null {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(input.trim());
@@ -92,7 +97,7 @@ export function brandPalette(input: string | null | undefined): BrandPalette {
     brand,
     fill,
     onFill,
-    strongLight: adjustUntil(brand, WHITE, 4.5, 'darker'),
+    strongLight: adjustUntil(brand, LIGHT_SURFACE, 4.5, 'darker'),
     strongDark: adjustUntil(brand, DARK_SURFACE, 4.5, 'lighter'),
     softLight: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.10)`,
     softDark: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
