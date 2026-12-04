@@ -21,6 +21,7 @@ import { triageReply, type SiteFact } from './triage.js';
 
 export const FIRST_RUN_DAYS = 14;
 export const MAX_PER_RUN = 200;
+const BATCH = 25;
 const OPEN_THREAD_DAYS = 30;
 const FAILING_AFTER = 3;
 const DAY_MS = 86_400_000;
@@ -51,13 +52,21 @@ export async function runFetch(rt: Runtime, mailbox: Mailbox): Promise<FetchResu
   const result: FetchResult = { newMessages: 0, newThreads: 0 };
   try {
     await mailbox.connect();
-    const mails = await newMail(store, mailbox, now);
+    let cursor = await startUid(store, mailbox, now);
     const budget = rt.llm ? new RunBudget(rt.cfg.llm.runBudgetInr, rt.cfg.llm.usdInr) : null;
-    for (const raw of mails) {
-      const outcome = await ingestSafely(rt, raw, budget);
-      if (outcome === 'message' || outcome === 'thread') result.newMessages += 1;
-      if (outcome === 'thread') result.newThreads += 1;
-      store.setMeta('imap_last_uid', String(Math.max(raw.uid, Number(store.getMeta('imap_last_uid') ?? '0'))));
+    let processed = 0;
+    // Small batches keep memory low on a small server, even when many large emails arrive at once.
+    while (cursor !== null && processed < MAX_PER_RUN) {
+      const batch = await mailbox.fetchSince(cursor, Math.min(BATCH, MAX_PER_RUN - processed));
+      if (batch.length === 0) break;
+      for (const raw of batch) {
+        const outcome = await ingestSafely(rt, raw, budget);
+        if (outcome === 'message' || outcome === 'thread') result.newMessages += 1;
+        if (outcome === 'thread') result.newThreads += 1;
+        store.setMeta('imap_last_uid', String(Math.max(raw.uid, Number(store.getMeta('imap_last_uid') ?? '0'))));
+        cursor = Math.max(cursor, raw.uid);
+        processed += 1;
+      }
     }
     recordSuccess(rt);
     return result;
@@ -69,21 +78,19 @@ export async function runFetch(rt: Runtime, mailbox: Mailbox): Promise<FetchResu
   }
 }
 
-/** First run or a renumbered folder: the last 14 days. Otherwise everything after the last UID. */
-async function newMail(store: Store, mailbox: Mailbox, now: Date): Promise<RawMail[]> {
+/**
+ * Where to read from: after the last UID seen, or, on the first run and after the server
+ * renumbered the folder, from the first message of the last 14 days. Null: nothing to read.
+ */
+async function startUid(store: Store, mailbox: Mailbox, now: Date): Promise<number | null> {
   const validity = mailbox.uidValidity();
   const saved = store.getMeta('imap_uid_validity');
   const lastUid = Number(store.getMeta('imap_last_uid') ?? '0');
-  if (saved !== validity || !(lastUid > 0)) {
-    if (saved !== validity) store.setMeta('imap_last_uid', '0');
-    store.setMeta('imap_uid_validity', validity);
-    const uids = await mailbox.searchSince(new Date(now.getTime() - FIRST_RUN_DAYS * DAY_MS));
-    if (uids.length === 0) return [];
-    const wanted = new Set(uids);
-    const from = Math.min(...uids) - 1;
-    return (await mailbox.fetchSince(from, MAX_PER_RUN * 2)).filter((m) => wanted.has(m.uid)).slice(0, MAX_PER_RUN);
-  }
-  return mailbox.fetchSince(lastUid, MAX_PER_RUN);
+  if (saved === validity && lastUid > 0) return lastUid;
+  if (saved !== validity) store.setMeta('imap_last_uid', '0');
+  store.setMeta('imap_uid_validity', validity);
+  const uids = await mailbox.searchSince(new Date(now.getTime() - FIRST_RUN_DAYS * DAY_MS));
+  return uids.length === 0 ? null : Math.min(...uids) - 1;
 }
 
 /** One bad message never stops the run: it is logged (no content) and skipped. */

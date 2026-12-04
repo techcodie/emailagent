@@ -131,3 +131,22 @@ describe('fetching the mailbox', () => {
     expect(mailbox.connects).toBe(0);
   });
 });
+
+describe('large mailboxes', () => {
+  it('reads at most 200 messages a run, in small batches, and carries on next time', async () => {
+    const { rt, mailbox } = inboxSetup();
+    for (let i = 0; i < 230; i += 1) mailbox.deliver(rawReply({ from: 'Shop <offers@shop.example.com>', inReplyTo: null, text: `Offer ${i}` }), NOW);
+    let calls = 0;
+    const fetchSince = mailbox.fetchSince.bind(mailbox);
+    mailbox.fetchSince = async (uid, max) => {
+      calls += 1;
+      expect(max).toBeLessThanOrEqual(25);
+      return fetchSince(uid, max);
+    };
+    await checkMailboxNow(rt);
+    expect(rt.store.getMeta('imap_last_uid')).toBe('200');
+    expect(calls).toBe(8);
+    await checkMailboxNow(rt);
+    expect(rt.store.getMeta('imap_last_uid')).toBe('230');
+  });
+});
