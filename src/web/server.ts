@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ApprovalError, approveCampaign, fingerprintOf, rejectCampaign, verifyApprovalToken } from '../approval.js';
 import { describeConfig, type Config } from '../config.js';
+import { getFeatureRecord } from '../db/features-repo.js';
 import type { Store } from '../db/store.js';
 import { previewLinks, renderEmail, sampleRecipient } from '../email/render.js';
 import { parseFeatures } from '../features.js';
@@ -296,7 +297,7 @@ function approvalView(deps: ServerDeps, campaign: Campaign, token: string, now: 
   return {
     platformName: cfg.platform.name,
     campaignId: campaign.id,
-    feature: `${featureName(cfg, campaign.featureId)} (${campaign.featureId})`,
+    feature: `${featureName(store, cfg, campaign.featureId)} (${campaign.featureId})`,
     segment: segmentLabel(cfg, campaign.segment),
     recipients,
     minDaysBetweenEmails: cfg.rules.minDaysBetweenEmails,
@@ -555,7 +556,7 @@ function adminCampaign(deps: ServerDeps, campaign: Campaign, flash: string | nul
     campaign,
     stats: store.campaignStats(campaign.id),
     details: [
-      ['Feature', `${featureName(cfg, campaign.featureId)} (${campaign.featureId})`],
+      ['Feature', `${featureName(store, cfg, campaign.featureId)} (${campaign.featureId})`],
       ['Goes to', segmentLabel(cfg, campaign.segment)],
       ['Written by', campaign.writer],
       ['Created', when(campaign.createdAt)],
@@ -663,8 +664,10 @@ function emailPreview(cfg: Config, campaign: Campaign): pages.EmailPreview {
   return { subject: rendered.subject, preheader: campaign.preheader, html: rendered.html, linkUrl: campaign.linkUrl };
 }
 
-/** The feature's name from the features file, or its id when the file cannot be read. */
-function featureName(cfg: Config, featureId: string): string {
+/** The feature's name from the database, else the features file, else its id. */
+function featureName(store: Store, cfg: Config, featureId: string): string {
+  const saved = getFeatureRecord(store, featureId);
+  if (saved) return saved.name;
   try {
     const { features } = parseFeatures(readFileSync(cfg.site.featuresFile, 'utf8'), cfg);
     return features.find((f) => f.id === featureId)?.name ?? featureId;
