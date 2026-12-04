@@ -125,6 +125,10 @@
   padding: var(--s4);
   display: flex; flex-direction: column; gap: var(--s3);
 }
+.reply-sent { flex-direction: row; align-items: center; gap: var(--s3); box-shadow: var(--shadow-1); border-color: color-mix(in srgb, var(--good) 35%, var(--border)); }
+.reply-sent > svg { color: var(--good-text); flex: 0 0 auto; }
+.reply-sent h2 { font-size: var(--t3); }
+.reply-sent p { font-size: var(--t1); margin-top: 2px; }
 .reply-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
 .reply-head h2 { font-size: var(--t3); }
 .reply-by { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t1); color: var(--text-2); }
@@ -145,6 +149,8 @@
   .inbox-rows { padding: 0; }
   .msg { max-width: 100%; }
   .thread-tools { width: 100%; }
+  .thread-tools .btn { flex: 1 1 auto; justify-content: center; }
+  .reply-sent { flex-wrap: wrap; }
   .reply { padding: var(--s3); }
   .reply-actions .btn-primary { flex: 1 1 auto; }
 }

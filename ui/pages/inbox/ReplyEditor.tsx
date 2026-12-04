@@ -16,11 +16,14 @@ export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadD
   const [sending, setSending] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
+  /** After Send, a calm confirmation replaces the empty editor until the person wants to write again. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const threadId = detail.thread.id;
 
   // A new thread or a new suggestion replaces the text; the person's own edits stay otherwise.
   useEffect(() => setText(detail.suggestion?.text ?? ''), [threadId, detail.suggestion?.updatedAt]);
+  useEffect(() => setSentTo(null), [threadId]);
   useEffect(() => {
     if (props.focusKey > 0) wrap.current?.querySelector('textarea')?.focus();
   }, [props.focusKey]);
@@ -30,6 +33,7 @@ export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadD
     try {
       const next = await api('POST /api/inbox/threads/:id/send', { params: { id: String(threadId) }, body: { text } });
       props.onChange(next);
+      setSentTo(detail.thread.contactName ?? 'the contact');
       toast.good(`Reply sent to ${detail.thread.contactName ?? 'the contact'}.`);
     } catch (err) {
       toast.problem(errorMessage(err));
@@ -66,6 +70,21 @@ export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadD
       <Banner tone="attention" icon="ban" inline>
         {detail.cannotSendReason ?? 'A reply cannot be sent in this conversation.'}
       </Banner>
+    );
+  }
+
+  if (sentTo) {
+    return (
+      <section class="reply reply-sent" aria-live="polite">
+        <Icon name="check-circle" />
+        <div class="grow">
+          <h2>Reply sent to {sentTo}</h2>
+          <p class="muted">It is in the conversation above. Any answer they send will show up here.</p>
+        </div>
+        <Button size="sm" variant="secondary" icon="reply" onClick={() => setSentTo(null)}>
+          Write another
+        </Button>
+      </section>
     );
   }
 
