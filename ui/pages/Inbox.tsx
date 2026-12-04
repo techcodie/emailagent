@@ -148,7 +148,7 @@ export default function Page(props: { params: Record<string, string> }) {
           />
         )}
         {showThread ? (
-          <ThreadView detail={detail} loading={detail === null} error={detailError} backHref={backHref} focusKey={focusKey} onChange={onChange} />
+          <ThreadView detail={detail} error={detailError} backHref={backHref} focusKey={focusKey} onChange={onChange} />
         ) : (
           isDesktop && (
             <section class="thread thread-placeholder" aria-hidden="true">

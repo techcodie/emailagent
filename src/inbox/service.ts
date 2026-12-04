@@ -16,7 +16,6 @@ import type {
 } from '../api/contract.js';
 import type { AuthUser } from '../auth/types.js';
 import type { ImapSettings } from '../config.js';
-import { firstNameOf } from '../email/render.js';
 import { RunBudget } from '../llm/client.js';
 import type { Runtime } from '../runtime.js';
 import { readSetting } from '../settings/store.js';
@@ -377,10 +376,4 @@ function smtpCredentials(url: string | null): { user: string; pass: string } {
   } catch {
     return { user: '', pass: '' };
   }
-}
-
-/** The first name shown in an update, never the address. */
-export function contactFirstName(rt: Runtime, contactId: number | null): string | null {
-  if (contactId === null) return null;
-  return firstNameOf(rt.store.getContact(contactId)?.name ?? null);
 }

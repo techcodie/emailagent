@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { InboxLabel, ReplySuggestion } from '../api/contract.js';
 import type { Config } from '../config.js';
 import type { Store } from '../db/store.js';
-import { callJson, type LlmClient, type RunBudget } from '../llm/client.js';
+import { BudgetExceededError, callJson, type LlmClient, type RunBudget } from '../llm/client.js';
 import { urlAllowed } from '../util/urls.js';
 import { needsReplyFor, ruleLabel, ruleSummary, templateAnswer } from './rules.js';
 
@@ -104,6 +104,8 @@ export async function triageReply(
       { store: deps.store, runId: null, campaignId: input.campaignId, budget: deps.budget },
     );
   } catch (err) {
+    // A spent run budget is not Claude failing: the rest of this run simply uses the rules.
+    if (err instanceof BudgetExceededError) return byRules(input, deps.now, null);
     return byRules(input, deps.now, err instanceof Error ? err.message.slice(0, 200) : 'unknown error');
   }
   return fromClaude(reply, input, deps.cfg, deps.now);

@@ -16,7 +16,6 @@ const STANDING: Record<ContactStanding, { text: string; tone: 'good' | 'neutral'
 
 export function ThreadView(props: {
   detail: ThreadDetail | null;
-  loading: boolean;
   error: string | null;
   backHref: string;
   focusKey: number;
