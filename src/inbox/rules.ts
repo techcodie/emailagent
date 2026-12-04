@@ -20,7 +20,7 @@ export function autoReplyKind(headers: Record<string, string>, subject: string):
     'x-autoreply' in headers ||
     'x-autorespond' in headers ||
     'x-autoreply-from' in headers ||
-    /^(auto_reply|bulk|junk|list)$/.test(precedence);
+    /^(auto_reply|bulk|junk)$/.test(precedence);
   const outOfOffice = /\b(out of (the )?office|automatic reply|auto(matic)?[- ]?reply|on (annual )?leave|away from (the )?office)\b/i.test(subject);
   if (outOfOffice) return 'out_of_office';
   if (machine) return 'auto_reply_or_bounce';

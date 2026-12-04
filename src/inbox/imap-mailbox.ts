@@ -58,12 +58,16 @@ export class ImapMailbox implements Mailbox {
     const client = this.need();
     const out: RawMail[] = [];
     try {
-      for await (const msg of client.fetch(`${uid + 1}:*`, { uid: true, source: true, internalDate: true, size: true }, { uid: true })) {
-        // "n:*" always returns the newest message, even when its UID is below n.
-        if (msg.uid <= uid) continue;
-        if (!msg.source || msg.source.length > MAX_RAW_BYTES) continue;
-        out.push({ uid: msg.uid, source: msg.source, internalDate: toDate(msg.internalDate) });
-        if (out.length >= max) break;
+      // Sizes first, so a huge message is skipped without downloading it. "n:*" always returns
+      // the newest message, even when its UID is below n, hence the filter.
+      const small: number[] = [];
+      for await (const msg of client.fetch(`${uid + 1}:*`, { uid: true, size: true }, { uid: true })) {
+        if (msg.uid > uid && (msg.size ?? 0) <= MAX_RAW_BYTES) small.push(msg.uid);
+      }
+      const wanted = small.sort((a, b) => a - b).slice(0, max);
+      if (wanted.length === 0) return [];
+      for await (const msg of client.fetch(wanted.join(','), { uid: true, source: true, internalDate: true }, { uid: true })) {
+        if (msg.source && msg.source.length <= MAX_RAW_BYTES) out.push({ uid: msg.uid, source: msg.source, internalDate: toDate(msg.internalDate) });
       }
     } catch (err) {
       throw toMailboxError(err);

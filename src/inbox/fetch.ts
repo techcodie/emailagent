@@ -162,14 +162,9 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
     imapUid: raw.uid,
   });
   if (id === null) return 'known';
-  updateThread(store, thread.id, {
-    label,
-    summary,
-    needsReply,
-    unread: true,
-    done: false,
-    ...(needsReply ? { suggestion } : {}),
-  });
+  const personWaiting = auto !== null && thread.needsReply && thread.label !== null && thread.label !== 'out_of_office' && thread.label !== 'auto_reply_or_bounce';
+  if (personWaiting) updateThread(store, thread.id, { unread: true });
+  else updateThread(store, thread.id, { label, summary, needsReply, unread: true, done: false, ...(needsReply ? { suggestion } : {}) });
   const who = firstNameOf(contact?.name ?? mail.fromName ?? null);
   if (label === 'unsubscribe_request') stopEmails(rt, thread.contactEmail, contact?.id ?? null, thread.id, who);
   if (!auto) {

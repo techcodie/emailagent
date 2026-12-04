@@ -105,6 +105,15 @@ describe('fetching the mailbox', () => {
     expect(count(rt, "SELECT COUNT(*) AS n FROM updates WHERE kind = 'reply.received'")).toBe(0);
   });
 
+  it('an automatic reply never hides a reply that still needs an answer', async () => {
+    const { rt, mailbox } = inboxSetup();
+    mailbox.deliver(rawReply({ text: 'Sounds good, tell me more', messageId: 'person@example.net' }), NOW);
+    mailbox.deliver(rawReply({ subject: 'Out of office', inReplyTo: 'person@example.net', text: 'Away this week.', headers: { 'Auto-Submitted': 'auto-replied' } }), NOW);
+    await checkMailboxNow(rt);
+    const item = listThreads(rt, { filter: 'all' }).items[0];
+    expect(item).toMatchObject({ label: 'interested', needsReply: true, messageCount: 3 });
+  });
+
   it('is off in demo mode and when no inbox is set up', async () => {
     const { rt, mailbox } = inboxSetup({ env: { IMAP_HOST: '' } });
     mailbox.deliver(rawReply({}), NOW);

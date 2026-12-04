@@ -5,7 +5,7 @@ import { MemoryMailbox } from '../../src/inbox/memory-mailbox.js';
 import type { LlmClient } from '../../src/llm/client.js';
 import { loadConfig } from '../../src/config.js';
 import { createRuntime, type Runtime } from '../../src/runtime.js';
-import { MemoryTransport } from '../../src/send/transport.js';
+import { MemoryTransport, createTransport } from '../../src/send/transport.js';
 import type { NewCampaign } from '../../src/types.js';
 import { buildServer, serverDepsFromRuntime } from '../../src/web/server.js';
 import { memoryStore, testEnv } from './config.js';
@@ -46,13 +46,13 @@ export function campaignInput(overrides: Partial<NewCampaign> = {}): NewCampaign
   };
 }
 
-export function inboxSetup(opts: { env?: Record<string, string>; llm?: LlmClient | null; now?: Date } = {}): InboxSetup {
+export function inboxSetup(opts: { env?: Record<string, string>; llm?: LlmClient | null; now?: Date; fileTransport?: boolean } = {}): InboxSetup {
   const cfg = loadConfig(
     testEnv({ IMAP_HOST: 'imap.example.com', IMAP_USER: 'hello@mail.example.com', IMAP_PASSWORD: 'made-up-password', ...opts.env }),
   );
   const transport = new MemoryTransport();
   const clock = opts.now ?? NOW;
-  const rt = createRuntime({ cfg, store: memoryStore(), transport, llm: opts.llm ?? null, now: () => clock });
+  const rt = createRuntime({ cfg, store: memoryStore(), transport: opts.fileTransport ? createTransport(cfg) : transport, llm: opts.llm ?? null, now: () => clock });
   const mailbox = new MemoryMailbox();
   setMailboxFactory(() => mailbox);
   const store = rt.store;

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthUser } from '../src/auth/types.js';
 import { InboxError, checkMailboxNow, listThreads, resetReplyRateLimits, sendReply, setMailboxFactory, threadDoNotEmail } from '../src/inbox/service.js';
@@ -27,6 +29,25 @@ async function settled(check: () => boolean): Promise<void> {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 100));
 
 describe('sending a reply', () => {
+  it('offline, with emails kept as files: a reply becomes a thread and Send writes a threaded .eml', async () => {
+    const s = inboxSetup({ fileTransport: true });
+    s.mailbox.deliver(rawReply({ text: 'Sounds good, tell me more', messageId: 'meera-file@example.net' }));
+    await checkMailboxNow(s.rt);
+    const item = listThreads(s.rt, { filter: 'needs_reply' }).items[0];
+    expect(item).toMatchObject({ label: 'interested', summary: 'Sounds interested and may want to know more.' });
+    const detail = await sendReply(s.rt, item?.id ?? 0, 'Happy to show you round.', { user: anil, via: 'app' });
+    expect(detail.messages.at(-1)?.direction).toBe('out');
+    const dir = s.rt.cfg.mail.outboxDir;
+    const files = readdirSync(dir).filter((f) => f.endsWith('.eml'));
+    expect(files).toHaveLength(1);
+    const eml = readFileSync(join(dir, files[0] ?? ''), 'utf8');
+    expect(eml).toMatch(/^In-Reply-To: <meera-file@example\.net>/m);
+    expect(eml).toMatch(new RegExp(`^References: <${CAMPAIGN_MESSAGE_ID.replace(/\./g, '\\.')}> <meera-file@example\\.net>`, 'm'));
+    expect(eml).toMatch(/^Message-ID: <[0-9a-f-]{36}@mail\.example\.com>/m);
+    expect(eml).toMatch(/^Subject: Re: Find any fabric in seconds/m);
+    expect(eml).toMatch(/^To: meera@example\.net/m);
+  });
+
   it('threads the reply: Message-ID, In-Reply-To and References, and Re: once', async () => {
     const { rt, transport, threadId } = await withReply();
     const detail = await sendReply(rt, threadId, 'Happy to share more. The library has 1,200 swatches.', { user: anil, via: 'app' });
