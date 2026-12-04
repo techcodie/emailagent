@@ -102,3 +102,6 @@
 
 /* The two cards side by side keep their own height. */
 .connect-grid { align-items: start; }
+
+.connect-tip { display: flex; gap: var(--s2); align-items: flex-start; margin: var(--s3) 0 0; font-size: var(--t1); color: var(--text-2); }
+.connect-tip .icon { flex: none; margin-top: 2px; color: var(--brand-strong); }

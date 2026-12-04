@@ -8,11 +8,11 @@ Claude can never approve a weekly email, switch sending back on or change your s
 
 The app must be on a public https address first (see [SETUP.md](SETUP.md)). The **Connect to Claude** page in the app shows your address, for example `https://outreach.example.com/mcp`, with a Copy button.
 
-1. **In Claude, open Settings → Connectors.**
-2. **Add custom connector and paste the address.** Give it a name you will recognise, such as "Outreach".
-3. **Press Connect, sign in here and press Allow.** Claude opens this app. Sign in if asked, read what Claude may do, and press Allow.
+1. **In Claude, open Customize → Connectors** (on claude.ai or in the Claude desktop app).
+2. **Press + Add, then Add custom connector, and paste the address.** Press Continue. Call it "Outreach" if you like, keep the sign-in method OAuth, and press Add.
+3. **Sign in here and press Allow.** Claude opens this app. Sign in if asked, read what Claude may do, and press Allow. If Claude shows a Connect button, press it first.
 
-That is all. Once added on the web or in the desktop app, the connector also works in the Claude phone app. On a Team or Enterprise plan, your Claude admin may need to add the connector for your organisation first.
+That is all. The connector then works in Claude on the web, the desktop app and the phone apps. In a chat, press + at the bottom left, choose Connectors and switch on Outreach. On a Team or Enterprise plan, an owner adds the connector once in Organization settings → Connectors; then each person presses Connect next to it in Customize → Connectors.
 
 The Connect to Claude page then shows "Claude last connected 5 minutes ago". To stop it, open **Settings → Connected apps** and press Remove (owner only). It stops working at once.
 

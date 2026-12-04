@@ -11,20 +11,21 @@ import { useCan } from '../lib/session.js';
 import { DrawingAllow, DrawingPaste, DrawingSettings } from './connect/Drawings.js';
 import './connect/connect.css';
 
+/** Worded as Claude's own menus read today (Customize → Connectors, "+ Add", "Add custom connector"). */
 const STEPS = [
   {
-    title: 'In Claude, open Settings → Connectors',
-    text: 'Use Claude on the web or the desktop app. Once added, it works in the Claude phone app too.',
+    title: 'In Claude, open Customize → Connectors',
+    text: 'Use claude.ai or the Claude desktop app. Once added, it works in the Claude phone app too.',
     Drawing: DrawingSettings,
   },
   {
-    title: 'Add custom connector and paste the address',
-    text: 'Give it a name you will recognise, such as "Outreach", and paste the address from above.',
+    title: 'Press + Add, then Add custom connector, and paste the address',
+    text: 'Press Continue. Call it "Outreach" if you like, keep the sign-in method OAuth, and press Add.',
     Drawing: DrawingPaste,
   },
   {
-    title: 'Press Connect, sign in here and press Allow',
-    text: 'Claude opens this app. Sign in if asked, check what Claude may do, and press Allow.',
+    title: 'Sign in here and press Allow',
+    text: 'Claude opens this app. Sign in if asked, check what Claude may do, and press Allow. If Claude shows a Connect button, press it first.',
     Drawing: DrawingAllow,
   },
 ] as const;
@@ -149,6 +150,13 @@ export default function Page(_props: { params: Record<string, string> }) {
                 </li>
               ))}
             </ol>
+            <p class="connect-tip">
+              <Icon name="info" size="sm" />
+              <span>
+                In a chat, press <strong>+</strong> at the bottom left, choose <strong>Connectors</strong> and switch on Outreach. On a Team or
+                Enterprise plan, an owner adds it once in Organization settings → Connectors; then everyone presses Connect.
+              </span>
+            </p>
           </section>
 
           <div class="grid-2 connect-grid">
