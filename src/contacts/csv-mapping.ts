@@ -112,7 +112,8 @@ export function runImport(rt: Runtime, req: ImportRequest, actor: string): Impor
   if (!rt.cfg.segments.some((s) => s.id === req.defaultSegment)) {
     throw new ApiHttpError(400, 'bad_request', 'Please pick a group for rows that have none.', { defaultSegment: 'Pick a group.' });
   }
-  if (req.consentDefaults && !req.consentDefaults.proof.trim()) {
+  // A proof column in the file stands in for the typed proof; otherwise rows with a date need one.
+  if (req.consentDefaults && !req.consentDefaults.proof.trim() && !Object.values(req.mapping).includes('consent_proof')) {
     throw new ApiHttpError(400, 'bad_request', 'Please say where the proof of their agreement is kept.', { 'consentDefaults.proof': 'Please fill this in.' });
   }
   let report;

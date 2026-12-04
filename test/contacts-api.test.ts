@@ -103,6 +103,18 @@ describe('contacts import wizard', () => {
     expect(none.split('\n')[0]).toBe('email,name,company,consent_at,segment');
   });
 
+  it('takes the proof from a proof column, so only the method needs a default', async () => {
+    const { b } = await approver();
+    const withProof = ['email,consent_at,Where is proof', 'meera@example.com,2026-10-01,Signup sheet row 4', 'ravi@example.net,,'].join('\n');
+    const mapping: Record<string, ContactField | null> = { email: 'email', consent_at: 'consent_at', 'Where is proof': 'consent_proof' };
+    const res = await b.post('/api/contacts/import', { csv: withProof, mapping, defaultSegment: 'fashion', consentDefaults: { method: 'form', proof: '' }, dryRun: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json() as ImportResult).toMatchObject({ created: 2, canEmail: 1, keptOnly: 1 });
+    // Without a proof column the typed proof is still required.
+    const noColumn = await b.post('/api/contacts/import', { csv: withProof, mapping: { ...mapping, 'Where is proof': null }, defaultSegment: 'fashion', consentDefaults: { method: 'form', proof: '' }, dryRun: true });
+    expect(noColumn.statusCode).toBe(400);
+  });
+
   it('refuses files over 5 MB', async () => {
     const { b } = await approver();
     const big = `email\n${'a'.repeat(5 * 1024 * 1024)}`;

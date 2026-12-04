@@ -67,6 +67,7 @@ export function ImportWizard(props: { onDone?: (result: ImportResult) => void; d
   const saving = useSaving();
   const defaultGroup = group || segments[0]?.id || '';
   const dateColumn = Object.entries(mapping).find(([, f]) => f === 'consent_at')?.[0] ?? '';
+  const proofMapped = Object.values(mapping).includes('consent_proof');
 
   const read = (file: File | undefined) => {
     if (!file) return;
@@ -86,7 +87,7 @@ export function ImportWizard(props: { onDone?: (result: ImportResult) => void; d
     csv,
     mapping,
     defaultSegment: defaultGroup,
-    consentDefaults: dateColumn && proof.trim() ? { method, proof: proof.trim(), ...(where.trim() ? { where: where.trim() } : {}) } : null,
+    consentDefaults: dateColumn && (proof.trim() || proofMapped) ? { method, proof: proof.trim(), ...(where.trim() ? { where: where.trim() } : {}) } : null,
     dryRun,
   });
 
