@@ -56,9 +56,9 @@
 .settings-nav a { display: flex; align-items: center; gap: var(--s2); padding: 8px 12px; border-radius: var(--r1); color: var(--text-2); text-decoration: none; font-weight: var(--w-medium); }
 .settings-nav a:hover { background: var(--surface-hover); color: var(--text); }
 .settings-nav a[aria-current="page"] { background: var(--brand-soft); color: var(--brand-strong); }
-.settings-nav .danger { color: var(--problem); }
+.settings-nav .danger { color: var(--problem-text); }
 @media (max-width: 899px) {
-  .settings-layout { grid-template-columns: 1fr; gap: var(--s4); }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .settings-nav { position: static; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r2); padding: 4px; }
   .settings-nav a { padding: 12px; }
   .settings-layout.has-section .settings-nav { display: none; }
