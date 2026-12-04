@@ -199,6 +199,8 @@ button.list-row { width: 100%; text-align: left; border-left: 0; border-right: 0
 .copy-field { display: flex; align-items: stretch; border: 1px solid var(--border-strong); border-radius: var(--r1); background: var(--surface-sunken); overflow: hidden; }
 .copy-field code { flex: 1 1 auto; min-width: 0; padding: 10px var(--s3); font-size: 14px; overflow-x: auto; white-space: nowrap; align-self: center; }
 .copy-field .btn { border-radius: 0; border: 0; border-left: 1px solid var(--border-strong); height: auto; min-height: 44px; }
+/* The box clips what is outside it, so the Copy button's focus ring is drawn inside the button. */
+.copy-field .btn:focus-visible { outline-offset: -4px; }
 
 /* ---------- Iframe preview ---------- */
 .preview { display: flex; flex-direction: column; gap: var(--s3); }
