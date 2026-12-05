@@ -66,6 +66,8 @@ describe('GET /api/features/picture', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['cache-control']).toBe('private, max-age=600');
     expect(res.rawPayload.equals(readFileSync(join(SITE_ROOT, 'images/fabric-library.png')))).toBe(true);
+    // Each answer gives its place back: more answers in a row than there are places.
+    for (let i = 0; i < 6; i++) expect((await b.get(picturePath(rt.cfg.tokenSecret, `${site.url}/images/logo.png`))).statusCode).toBe(200);
   });
 
   it('refuses a wrong or missing signature', async () => {
@@ -75,6 +77,7 @@ describe('GET /api/features/picture', () => {
     const wrong = await b.get(`/api/features/picture?u=${encodeURIComponent(url)}&s=${signPicture(rt.cfg.tokenSecret, other)}`);
     expect(wrong.statusCode).toBe(403);
     expect(wrong.headers['content-type']).toMatch(/^application\/json/);
+    expect(wrong.headers['cache-control']).toBe('no-store');
     expect((await b.get(`/api/features/picture?u=${encodeURIComponent(url)}&s=`)).statusCode).toBe(403);
     expect((await b.get(`/api/features/picture?u=${encodeURIComponent(url)}`)).statusCode).toBe(403);
     expect((await b.get(`/api/features/picture?s=${signPicture(rt.cfg.tokenSecret, url)}`)).statusCode).toBe(400);
@@ -89,6 +92,7 @@ describe('GET /api/features/picture', () => {
     await addUser(rt, 'owner@example.com', 'owner');
     const path = picturePath(rt.cfg.tokenSecret, `${site.url}/images/fabric-library.png`);
     expect((await app.inject({ method: 'GET', url: path })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'HEAD', url: path })).statusCode).toBe(401);
     expect((await (await signedIn(app, 'viewer@example.com')).get(path)).statusCode).toBe(403);
     expect((await (await signedIn(app, 'owner@example.com')).get(path)).statusCode).toBe(200);
   });
@@ -108,6 +112,7 @@ describe('GET /api/features/picture', () => {
       const res = await get(path);
       expect(res.statusCode, path).toBe(404);
       expect(res.headers['content-type'], path).toMatch(/^application\/json/);
+      expect(res.headers['cache-control'], path).toBe('no-store');
       expect(res.body, path).not.toContain('<svg');
     }
   });
@@ -227,5 +232,30 @@ describe('fetching pictures a few at a time', () => {
     // A job that fails gives its place back too.
     await expect(limiter.run(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(await limiter.run(async () => 'again')).toBe('again');
+  });
+
+  it('frees a place once, however often its free function is called', async () => {
+    const limiter = new TurnLimiter(1, 1);
+    const free = await limiter.acquire();
+    let second = false;
+    const waiting = limiter.acquire().then((f) => {
+      second = true;
+      return f;
+    });
+    free();
+    free();
+    const freeSecond = await waiting;
+    expect(second).toBe(true);
+    // The place went to the second; a third must still wait.
+    let third = false;
+    const thirdWaiting = limiter.acquire().then((f) => {
+      third = true;
+      return f;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(third).toBe(false);
+    freeSecond();
+    (await thirdWaiting)();
+    expect(third).toBe(true);
   });
 });

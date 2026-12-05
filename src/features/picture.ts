@@ -93,9 +93,8 @@ export function pictureTypeOf(body: Buffer): string | null {
 }
 
 /**
- * Runs at most `parallel` jobs at once; the rest wait their turn, and past `queueMax` waiting a job
- * is refused. Pictures are held in memory whole (up to 5 MB each), so this keeps many requests
- * for the same big picture from filling the memory.
+ * At most `parallel` places at once; the rest wait their turn, and past `queueMax` waiting a
+ * request is refused. Pictures are held in memory whole (up to 5 MB each).
  */
 export class TurnLimiter {
   private running = 0;
@@ -106,39 +105,60 @@ export class TurnLimiter {
     private readonly queueMax: number,
   ) {}
 
-  async run<T>(job: () => Promise<T>): Promise<T> {
+  /** Waits for a place. The function it gives back frees the place; calling it again does nothing. */
+  async acquire(): Promise<() => void> {
     if (this.running < this.parallel) {
       this.running++;
     } else {
       if (this.waiting.length >= this.queueMax) throw new PictureError('busy', 'Too many pictures are loading at once');
-      // The job that finishes hands its place over, so `running` stays the same.
+      // The one that frees its place hands it over, so `running` stays the same.
       await new Promise<void>((resolve) => this.waiting.push(resolve));
     }
-    try {
-      return await job();
-    } finally {
+    let freed = false;
+    return () => {
+      if (freed) return;
+      freed = true;
       const next = this.waiting.shift();
       if (next) next();
       else this.running--;
+    };
+  }
+
+  async run<T>(job: () => Promise<T>): Promise<T> {
+    const free = await this.acquire();
+    try {
+      return await job();
+    } finally {
+      free();
     }
   }
 }
 
 const turns = new TurnLimiter(4, 64);
 
+/** How long an answer may take to reach the browser before the connection is cut. */
+export const PICTURE_SEND_MS = 60_000;
+
 /**
- * Fetches one picture under the site's rules, at most four at a time. Throws FetchBlockedError,
- * PictureError or a network Error. The answer's type is the one the bytes show, and both it and
- * the website's label must be a picture type the app shows.
+ * One of four places for a picture. The route holds it from the fetch until its answer has gone
+ * out, so neither a burst of requests for a big picture nor a client that never reads its answers
+ * can pile pictures up in memory.
+ */
+export function pictureTurn(): Promise<() => void> {
+  return turns.acquire();
+}
+
+/**
+ * Fetches one picture under the site's rules. Throws FetchBlockedError, PictureError or a network
+ * Error. The answer's type is the one the bytes show, and both it and the website's label must be
+ * a picture type the app shows.
  */
 export async function fetchPicture(cfg: Config, url: string): Promise<Picture> {
-  return turns.run(async () => {
-    const res = await safeFetch(url, pictureFetchOptions(cfg));
-    if (res.status !== 200) throw new PictureError('status', `The website answered ${res.status}`);
-    const type = (res.contentType.split(';')[0] ?? '').trim().toLowerCase();
-    if (!PICTURE_TYPES.has(type)) throw new PictureError('type', `${type || 'An unknown type'} is not a picture type the app shows`);
-    const actual = pictureTypeOf(res.body);
-    if (!actual) throw new PictureError('not_a_picture', `The file labelled ${type} is not a JPEG, PNG, WebP, GIF or AVIF picture`);
-    return { contentType: actual, body: res.body };
-  });
+  const res = await safeFetch(url, pictureFetchOptions(cfg));
+  if (res.status !== 200) throw new PictureError('status', `The website answered ${res.status}`);
+  const type = (res.contentType.split(';')[0] ?? '').trim().toLowerCase();
+  if (!PICTURE_TYPES.has(type)) throw new PictureError('type', `${type || 'An unknown type'} is not a picture type the app shows`);
+  const actual = pictureTypeOf(res.body);
+  if (!actual) throw new PictureError('not_a_picture', `The file labelled ${type} is not a JPEG, PNG, WebP, GIF or AVIF picture`);
+  return { contentType: actual, body: res.body };
 }

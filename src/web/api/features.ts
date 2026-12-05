@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { FeatureInput } from '../../api/contract.js';
 import { deleteFeature, importFeaturesYamlOnce, setFeatureLive } from '../../db/features-repo.js';
 import { discoverFeatures } from '../../features/discover.js';
-import { fetchPicture, PICTURE_PATH, pictureSignatureOk, type Picture } from '../../features/picture.js';
+import { fetchPicture, PICTURE_PATH, PICTURE_SEND_MS, pictureSignatureOk, pictureTurn, type Picture } from '../../features/picture.js';
 import { featureViewById, listFeatureViews, saveFeatureInput } from '../../features/view.js';
 import type { Runtime } from '../../runtime.js';
 import { log } from '../../util/log.js';
@@ -121,13 +121,31 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
   ctx.raw('GET', PICTURE_PATH, 'approver', async (request, reply) => {
     const { u, s } = parseQuery(pictureQuery, request.query);
     if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s)) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');
+    // A place is held from the fetch until the answer has gone out, or the connection is cut.
+    let free: (() => void) | null = null;
     let picture: Picture;
     try {
+      free = await pictureTurn();
       picture = await fetchPicture(rt.cfg, u);
     } catch (err) {
+      free?.();
       log.warn('a feature picture could not be loaded', { reason: err instanceof Error && 'reason' in err ? String(err.reason) : err instanceof Error ? err.name : 'unknown' });
       throw new ApiHttpError(404, 'not_found', 'That picture could not be loaded from your website.');
     }
+    const done = free;
+    const res = reply.raw;
+    const timer = setTimeout(() => {
+      res.destroy();
+      done();
+    }, PICTURE_SEND_MS).unref();
+    const finished = (): void => {
+      clearTimeout(timer);
+      done();
+    };
+    res.once('finish', finished);
+    res.once('close', finished);
+    // A client that left during the fetch has no 'close' to come.
+    if (res.destroyed || res.socket?.destroyed) finished();
     return reply
       .type(picture.contentType)
       .header('X-Content-Type-Options', 'nosniff')
