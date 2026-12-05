@@ -92,7 +92,7 @@ function stepDetail(rt: Runtime, c: Campaign, id: ThisWeekStepId): { at: string 
       if (c.status === 'rejected') return { at: c.updatedAt, detail: c.decisionNote ? `Not approved: ${c.decisionNote}` : 'Not approved' };
       if (c.status === 'expired') return { at: c.updatedAt, detail: 'The time to approve ran out.' };
       if (c.status === 'draft') return { at: null, detail: 'Ready for your OK.' };
-      if (c.approvedAt) return { at: c.approvedAt, detail: c.approvedBy ? `Approved by ${shortName(c.approvedBy)}` : 'Approved' };
+      if (c.approvedAt) return { at: c.approvedAt, detail: c.approvedBy ? `By ${shortName(c.approvedBy)}` : null };
       return { at: c.approvalRequestedAt, detail: c.expiresAt ? `Open until ${friendlyWhen(new Date(c.expiresAt), tz)}` : null };
     case 'scheduled':
       return { at: c.approvedAt, detail: c.sendAt ? `Sends on ${friendlyWhen(new Date(c.sendAt), tz)}` : null };
@@ -136,8 +136,13 @@ export function buildSteps(rt: Runtime, c: Campaign | null): ThisWeekStep[] {
   return STEP_ORDER.map((id, i) => {
     const state: ThisWeekStep['state'] = pos.finished || i < pos.index ? 'done' : i === pos.index ? (pos.problem ? 'problem' : 'current') : 'upcoming';
     const { at, detail } = state === 'upcoming' ? { at: null, detail: null } : stepDetail(rt, c, id);
-    return { id, label: STEP_LABELS[id], state, at, detail };
+    return { id, label: stepLabel(id, state), state, at, detail };
   });
+}
+
+/** A finished approval step reads "Approved", not "Waiting for your OK". */
+function stepLabel(id: ThisWeekStepId, state: ThisWeekStep['state']): string {
+  return id === 'waiting_for_ok' && state === 'done' ? 'Approved' : STEP_LABELS[id];
 }
 
 function headline(rt: Runtime, c: Campaign | null, nextDraftAt: Date | null): string {

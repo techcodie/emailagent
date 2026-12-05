@@ -80,6 +80,20 @@ describe('this week', () => {
     });
   }
 
+  it('names a finished approval step "Approved" with who approved it, and an open one "Waiting for your OK"', () => {
+    const rt = runtime();
+    rt.store.setMeta('setup_completed_at', NOW.toISOString());
+    const c = rt.store.createCampaign(campaign('approved'));
+    rt.store.updateCampaign(c.id, { approvedAt: NOW.toISOString(), approvedBy: 'app (Anil Sharma)' });
+    const step = buildOverview(rt, OWNER).thisWeek.steps[2];
+    expect(step).toMatchObject({ id: 'waiting_for_ok', label: 'Approved', state: 'done', detail: 'By Anil Sharma' });
+
+    const rt2 = runtime();
+    rt2.store.setMeta('setup_completed_at', NOW.toISOString());
+    rt2.store.createCampaign(campaign('pending_approval'));
+    expect(buildOverview(rt2, OWNER).thisWeek.steps[2]).toMatchObject({ label: 'Waiting for your OK', state: 'current' });
+  });
+
   it('says when the next draft runs when there is no email this week', () => {
     const rt = runtime(new Date('2026-12-07T05:00:00.000Z'));
     rt.store.setMeta('setup_completed_at', NOW.toISOString());
