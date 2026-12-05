@@ -21,9 +21,25 @@ Version 2 puts everything in an app you open in the browser, on a computer or a 
 ### Changed
 
 - Every email we send carries a Message-ID we chose and stored, so replies can be matched to it.
-- Saved secrets (the Claude key, mail passwords, the push key) are encrypted with AES-256-GCM under a key derived from `TOKEN_SECRET`, and the browser only sees "Saved, ends in 4f2a".
+- Saved secrets (the Claude key, mail passwords, the push key) are encrypted with AES-256-GCM under a key derived from `TOKEN_SECRET`. The browser only sees "Saved"; the owner also sees the last 4 characters of the Claude key, never of a mail password.
 - `npm start` builds the server and the app when they are missing or older than the code.
 - The app says "Can be emailed", "Kept only (no consent)", "Do not email" and "Waiting for your OK". The docs still mention Track A and Track B for the plan's terms.
+
+### Fixed after review
+
+- The API's sign-in, JSON and CSRF rules follow the route the server matched, so a percent-encoded address such as `/%61pi/...` gets them too. Sign-in tries are counted before the password check, so tries sent at the same moment cannot pass the limit of 5.
+- Inbox stop requests: our own quoted footer, Zoho and wrapped quote headers, and phrases like "please don't unsubscribe me" or "remove me from the CC" no longer stop anyone. A request applies to the person who wrote it. With Claude on, the words and Claude must agree; otherwise the conversation waits for a person, marked "May be asking to stop emails".
+- A bounce report in the mailbox counts only when it returns the Message-ID of an email we sent, so a forged report cannot put a customer on Do not email.
+- A suggested answer with a bare web address, an outside email address or a phone number is refused, like a link to another site.
+- Claude connector: updates about replies, the sender's name and Claude's drafts carry the untrusted marker; at most 20 Do not email entries and 20 new contacts an hour per connection.
+- Team members who are not the owner see no mail servers, user names or key endings.
+- An inbox connection without TLS must upgrade with STARTTLS. The mailbox is closed while Claude sorts a batch, so a slow batch cannot time it out, and after a refused password the 2-minute check waits 30, then 60 minutes.
+- "Remove demo data" no longer hides the next real updates from the bell and from push, and leaves no notes of demo emails behind.
+- The setup leaves the made-up privacy email blank, and real sending pauses while the footer still has a made-up privacy email, postal address or legal name.
+- Recording consent with today's date works in the morning in India.
+- Home and Settings show when Claude stops working for replies, and again when it works.
+- Wave 2 is recorded for each day the daily limit ends.
+- On phones: setup buttons keep their size, tap targets are at least 44 px, help steps are numbered, banners keep their text beside the icon, and the sender line of a message fits. A failed Inbox load says so instead of "You're all caught up". Plainer words on the sign-in, Draft now and Connect to Claude screens, a warning on the Allow page when the app does not go back to Claude, and Strict-Transport-Security on https.
 
 ### Kept
 
