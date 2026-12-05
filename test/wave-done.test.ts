@@ -57,4 +57,22 @@ describe('campaign.wave_done', () => {
     expect(titles).toContain('Wave 2 sent to 18 people');
     expect(titles).toContain('Finished: sent to 20 people');
   });
+
+  it('records wave 2 for each day the daily cap ends, not only the last day', async () => {
+    const store = memoryStore();
+    const cfg = testConfig({ WARMUP_DAILY_CAPS: '10,10,10,10' });
+    for (let i = 1; i <= 15; i += 1) {
+      const { id } = store.upsertContact({ email: `reader${i}@example.org`, segment: 'fashion', lastActivityAt: new Date(Date.UTC(2026, 11, 1) - i * 60_000).toISOString() });
+      store.setConsent(id, { status: 'granted', method: 'form', consentedAt: '2026-11-01T04:30:00Z', proof: 'form' });
+    }
+    const { id } = store.createCampaign(campaign);
+    approveCampaign({ store, cfg, now: MONDAY }, id, 'approver@example.com');
+    const transport = new MemoryTransport();
+    const tick = (at: Date) => runSendTick({ store, cfg, transport, now: () => at, sleep: async () => {} });
+    await tick(TUESDAY);
+    await tick(new Date(TUESDAY.getTime() + 125 * 60_000));
+    await tick(new Date(TUESDAY.getTime() + 130 * 60_000));
+    const waves = store.auditLog({ campaignId: id }).filter((e) => e.action === 'campaign.wave_done').reverse();
+    expect(waves.map((e) => e.detail)).toContainEqual({ wave: 2, sent: 9, day: '2026-12-08' });
+  });
 });

@@ -236,7 +236,10 @@ async function runCampaign(tick: Tick, start: Campaign): Promise<CampaignReport>
     }
     const day = dailyCapFor(tick.store, tick.cfg, tick.now());
     const room = day.cap - day.sentThatDay;
-    if (room <= 0) return end(deferToNextDay(tick, current, day.cap));
+    if (room <= 0) {
+      noteWaveDone(tick, current.id, 2, true);
+      return end(deferToNextDay(tick, current, day.cap));
+    }
     const campaign = startDay(tick, current, room);
     const step = nextStep(tick, campaign);
     if (step.kind === 'wait') return end(step.note);
@@ -269,9 +272,10 @@ async function runCampaign(tick: Tick, start: Campaign): Promise<CampaignReport>
  * For the updates timeline: one `campaign.wave_done` when today's wave has nobody left to send
  * (people waiting to retry still count as queued). Remembered per campaign, so it is written once.
  */
-function noteWaveDone(tick: Tick, campaignId: number, wave: 1 | 2): void {
+function noteWaveDone(tick: Tick, campaignId: number, wave: 1 | 2, dayEnded = false): void {
   const { store, cfg } = tick;
-  if (store.countQueued(campaignId, wave) > 0) return;
+  // When the daily cap ends the day, wave 2 still holds the people for later days.
+  if (!dayEnded && store.countQueued(campaignId, wave) > 0) return;
   const day = localDay(tick.now(), cfg.schedule.timezone);
   const key = `wave_done_${campaignId}`;
   if (store.getMeta(key) === `${day}:${wave}`) return;
