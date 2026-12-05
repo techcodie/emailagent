@@ -217,7 +217,7 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 - One process and one address: nothing else to install, start or keep in step.
 - Preact is small, so the app opens fast on a phone over mobile data. esbuild is a dev dependency only, and builds the app quickly on the server itself.
 - Everything comes from our own server, so the browser can refuse any script from elsewhere. That matters on pages that show text from incoming emails.
-- A web app installed to the home screen gives Sir an app icon and notifications without an app store.
+- A web app installed to the home screen gives the owner an app icon and notifications without an app store.
 
 **Price.** We keep our own small router and components instead of a large UI kit. The app works only with the server running, which is always true here.
 
@@ -227,7 +227,7 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 
 **Why.**
 
-- Sir should never need his mail app for this work, and the replies arrive in that mailbox anyway.
+- The owner should never need their mail app for this work, and the replies arrive in that mailbox anyway.
 - IMAP works with every provider he might use (Google Workspace, Zoho, his host), with no app to approve at Google or Microsoft.
 - Read-only means his mail app shows everything as before, and the app can never lose a message.
 - Keeping only mail about this work means other customers' mail never enters the database.
@@ -290,7 +290,7 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 
 **Decision.** "Look around with demo data" (and `outreach demo`) fills the real database with an invented costume platform and records every row it made. A banner says "Demo data". "Remove demo data" deletes exactly those rows and opens the setup at the company step. In demo mode every email goes to a file instead of being sent, and background jobs that would reach the outside skip. It refuses to load over real contacts.
 
-**Why.** Sir can see every screen with believable numbers before he sets anything up, on the same code he will really use. Offline mode with the file transport is enough.
+**Why.** The owner can see every screen with believable numbers before setting anything up, on the same code they will really use. Offline mode with the file transport is enough.
 
 **Price.** The seeder and its removal must keep up with every new table. A test checks that removal takes away exactly the demo rows.
 

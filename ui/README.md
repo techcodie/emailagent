@@ -1,6 +1,6 @@
 # The app (ui/)
 
-The app Sir and his team use in the browser and on their phones. Preact and TSX, bundled by
+The app the owner and their team use in the browser and on their phones. Preact and TSX, bundled by
 esbuild into `dist/ui` and served by the same server at `/`. No CDN, no web fonts, nothing from
 other sites (the server's CSP is `default-src 'self'`).
 
