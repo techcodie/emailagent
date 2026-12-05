@@ -55,8 +55,8 @@ export default function Login(_props: { params: Record<string, string> }) {
         </form>
       </Card>
       <p class="focus-foot">
-        Forgot your password? Ask the owner of this app for a new invite link. If you are the owner, whoever looks after
-        your server can set a new one with <code>outreach reset-password</code>.
+        Forgot your password? Ask the owner of this app for a new invite link. If you are the owner, the person who set
+        up your server can give you a new password (the steps are in the server guide).
       </p>
     </>
   );

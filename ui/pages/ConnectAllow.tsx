@@ -61,7 +61,14 @@ function ConsentCard(props: { view: OAuthConsentView; role: Role | undefined; re
           <h1 id="page-title" tabIndex={-1}>
             Allow {view.clientName} to use your outreach app?
           </h1>
-          <Badge label="The app chose this name itself; it is not verified">Name not verified</Badge>
+          {claudeHost(view.redirectHost) ? (
+            <Badge label="The name is chosen by the app; the address it goes back to is checked">Goes back to {view.redirectHost}</Badge>
+          ) : (
+            <Banner tone="problem" inline>
+              This app goes back to <strong>{view.redirectHost}</strong>, which is not Claude. Allow it only if you set it up
+              yourself.
+            </Banner>
+          )}
           <p>{roleNote(props.role, view.userName)}</p>
         </div>
 
@@ -138,4 +145,10 @@ export default function Page(_props: { params: Record<string, string> }) {
     );
   }
   return <ConsentCard view={data} role={info?.user?.role} requestId={requestId} />;
+}
+
+/** Claude's own addresses (and this computer, for Claude Code): anything else gets a warning. */
+function claudeHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === 'claude.ai' || h === 'claude.com' || h.endsWith('.claude.ai') || h.endsWith('.claude.com') || h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
 }

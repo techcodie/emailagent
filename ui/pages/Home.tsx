@@ -124,8 +124,8 @@ export default function Page(_props: { params: Record<string, string> }) {
           {info && <OfflineNotices offline={info.offline} demo={data.demo} />}
           <div class="home-grid">
             <ThisWeekCard week={data.thisWeek} onChanged={() => void overview.reload()} />
-            {/* The demo's answers were written as Claude would write them, so it keeps that wording. */}
-            <RepliesNudge count={data.inboxNeedsReply} aiOff={Boolean(info?.offline.ai) && !data.demo} />
+            {/* Follows the real Claude setting, like the Health card and the conversation itself. */}
+            <RepliesNudge count={data.inboxNeedsReply} aiOff={Boolean(info?.offline.ai)} />
             <NumbersCard key={data.thisWeek.emailId ?? 'none'} thisEmail={data.numbers.thisEmail} last30Days={data.numbers.last30Days} />
             <UpdatesCard overview={data} />
             <HealthCard health={data.health} onChanged={() => void overview.reload()} />

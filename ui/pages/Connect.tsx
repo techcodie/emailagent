@@ -20,7 +20,7 @@ const STEPS = [
   },
   {
     title: 'Press + Add, then Add custom connector, and paste the address',
-    text: 'Press Continue. Call it "Outreach" if you like, keep the sign-in method OAuth, and press Add.',
+    text: 'Press Continue. Call it "Outreach" if you like, leave the other settings as they are, and press Add.',
     Drawing: DrawingPaste,
   },
   {
@@ -113,8 +113,9 @@ export default function Page(_props: { params: Record<string, string> }) {
         <div class="stack-lg connect-page">
           {data.reachable === 'local_only' && (
             <Banner tone="attention" inline icon="globe">
-              Claude on the web and phone needs this app on a public https address; see the server guide. Claude Code on this
-              computer works now.
+              Claude on your phone can reach this app only when it is on the internet with its own web address, for example
+              outreach.yourcompany.in. Ask the person who looks after your server to set this up; the steps are in the server
+              guide that comes with the app.
             </Banner>
           )}
 
