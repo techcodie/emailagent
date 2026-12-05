@@ -199,7 +199,7 @@ export function Shell(props: { route: RouteDef | null; children: ComponentChildr
             </Link>
           ))}
           <button type="button" class="tab-item" aria-haspopup="dialog" aria-expanded={moreOpen} aria-current={active && ['features', 'settings', 'connect', 'account', 'updates'].includes(active) ? 'page' : undefined} onClick={() => setMoreOpen(true)}>
-            <Icon name="more" />
+            <Icon name="menu" />
             <span>More</span>
           </button>
         </nav>
@@ -330,7 +330,7 @@ function ShellBanners() {
   return (
     <div class="banners">
       {info.demo && (
-        <Banner tone="info" icon="sparkles" actions={owner ? <Button size="sm" variant="secondary" onClick={() => setConfirm('demo')}>Remove demo data</Button> : undefined}>
+        <Banner tone="info" icon="sparkles" actions={owner ? <Button size="sm" variant="quiet" class="banner-demo-remove" aria-label="Remove demo data" onClick={() => setConfirm('demo')}>Remove</Button> : undefined}>
           <strong>Demo data.</strong> Nothing is really sent.
         </Banner>
       )}

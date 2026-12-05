@@ -143,7 +143,12 @@
 .banner-text { flex: 1 1 0; min-width: 0; }
 .banner > .icon { flex: none; }
 /* On a phone the buttons take their own line, so the text keeps the room beside the icon. */
-@media (max-width: 599px) { .banner > .row { flex-basis: 100%; } }
+@media (max-width: 599px) {
+  .banner > .row { flex-basis: 100%; }
+  /* The demo notice is one slim strip on phones: the sentence and a Remove text button. */
+  .banner:has(.banner-demo-remove) { flex-wrap: nowrap; padding-block: 4px; }
+  .banner:has(.banner-demo-remove) > .row { flex-basis: auto; }
+}
 .banner-text strong { font-weight: var(--w-semibold); }
 .banner-info { background: var(--info-soft); color: var(--text); border-color: var(--info-border); }
 .banner-info > .icon { color: var(--brand-strong); }
@@ -223,7 +228,7 @@ button.list-row { width: 100%; text-align: left; border-left: 0; border-right: 0
 .stepper-step::before { content: ""; position: absolute; top: 13px; left: 28px; right: 4px; height: 2px; background: var(--border-strong); border-radius: 2px; }
 .stepper-step:last-child::before { display: none; }
 .stepper-step.done::before { background: var(--brand); }
-.stepper-mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border-strong); color: var(--text-3); font-size: 12px; font-weight: var(--w-bold); position: relative; z-index: 1; transition: background-color var(--d-mid) var(--ease), border-color var(--d-mid) var(--ease); }
+.stepper-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--border-strong); color: var(--text-3); font-size: 12px; font-weight: var(--w-bold); position: relative; z-index: 1; transition: background-color var(--d-mid) var(--ease), border-color var(--d-mid) var(--ease); }
 .stepper-step.done .stepper-mark { background: var(--brand-fill); border-color: var(--brand-fill); color: var(--on-brand); }
 .stepper-step.current .stepper-mark { border-color: var(--brand); color: var(--brand-strong); box-shadow: 0 0 0 4px var(--brand-soft); }
 .stepper-step.problem .stepper-mark { border-color: var(--problem); color: var(--problem-text); box-shadow: 0 0 0 4px var(--problem-soft); }
@@ -286,7 +291,8 @@ a.timeline-title:hover { color: var(--brand-strong); }
 @media (max-width: 899px) { .toasts { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s3)); } }
 
 /* ---------- Notification bell ---------- */
-.bell-count { position: absolute; top: 0; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--problem); color: #fff; font-size: 11px; font-weight: var(--w-bold); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+.bell-count { position: absolute; top: 0; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-full); background: var(--brand-fill); color: var(--on-brand); font-size: 11px; font-weight: var(--w-bold); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); font-variant-numeric: tabular-nums; }
+.bell-count-problem { background: var(--problem); color: #fff; }
 .bell-panel { right: 0; top: calc(100% + 8px); width: 400px; max-height: min(560px, 75vh); display: flex; flex-direction: column; }
 .bell-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
 .bell-list { overflow-y: auto; padding: var(--s4) var(--s4) 0; }
@@ -326,7 +332,7 @@ a.timeline-title:hover { color: var(--brand-strong); }
 .content { width: 100%; max-width: var(--content-max); margin: 0 auto; padding: var(--s6) var(--s5) var(--s7); flex: 1 1 auto; animation: fade-in var(--d-mid) var(--ease); }
 .content-wide { max-width: none; }
 
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(var(--tabbar-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-top: 1px solid var(--border); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); height: calc(var(--tabbar-h) + var(--safe-bottom)); padding-bottom: var(--safe-bottom); background: var(--surface); border-top: 1px solid var(--border); }
 .tab-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-3); font-size: 11.5px; font-weight: var(--w-semibold); text-decoration: none !important; border: 0; background: transparent; position: relative; min-height: 48px; }
 .tab-item .icon { width: 22px; height: 22px; }
 .tab-item[aria-current="page"] { color: var(--brand-strong); }

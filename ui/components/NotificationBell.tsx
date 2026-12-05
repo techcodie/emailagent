@@ -6,6 +6,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { UpdateItem } from '../../src/api/contract.js';
 import { api, errorMessage } from '../lib/api.js';
+import { badgeCount } from '../lib/format.js';
 import { useIsDesktop, usePoll } from '../lib/hooks.js';
 import { navigate } from '../lib/router.js';
 import { useSession } from '../lib/session.js';
@@ -22,11 +23,15 @@ export function NotificationBell() {
   const desktop = useIsDesktop();
   const panelId = useId();
   const unread = info?.unreadUpdates ?? 0;
+  // Red is kept for problems (the newest unread update is one, or sending is stopped); ordinary news is a calm brand count.
+  const [problemNews, setProblemNews] = useState(false);
+  const urgent = problemNews || Boolean(info?.sendingStopped);
 
   usePoll(async () => {
     try {
       const page = await api('GET /api/updates', { query: { unread: '1', limit: 1 } });
       setUnread(page.unread);
+      setProblemNews(page.unread > 0 && page.items.some((u) => u.tone === 'problem'));
     } catch {
       // The count is a nicety; a failed check simply waits for the next one.
     }
@@ -41,6 +46,7 @@ export function NotificationBell() {
       if (newest && page.unread > 0) {
         const answer = await api('POST /api/updates/read', { body: { upToId: newest.id } });
         setUnread(answer.unread);
+        setProblemNews(false);
       }
     } catch (err) {
       setError(errorMessage(err));
@@ -58,8 +64,8 @@ export function NotificationBell() {
     <div class="topbar-actions">
       <IconButton icon="bell" label={label} expanded={open} aria-haspopup="dialog" aria-controls={open ? panelId : undefined} onClick={toggle}>
         {unread > 0 && (
-          <span class="bell-count" aria-hidden="true">
-            {unread > 99 ? '99+' : unread}
+          <span class={`bell-count ${urgent ? 'bell-count-problem' : ''}`} aria-hidden="true">
+            {badgeCount(unread)}
           </span>
         )}
       </IconButton>
