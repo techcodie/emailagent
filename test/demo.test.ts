@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ContactDetail, ContactsPage, FeatureView, SettingsView, UpdatesPage } from '../src/api/contract.js';
 import { removeDemo, seedDemo } from '../src/demo/index.js';
+import { DEMO_UNREAD_UPDATES } from '../src/demo/seed.js';
 import { markRead, unreadCount } from '../src/updates/list.js';
 import { publishUpdate } from '../src/updates/publish.js';
 import { browser } from './helpers/app.js';
@@ -63,6 +64,17 @@ describe('demo data', () => {
     expect(rt.demo).toBe(false);
     expect(rt.cfg.platform.name).toBe('Your company');
     expect(removeDemo(rt, 'test').removed).toBe(0);
+  });
+
+  it('starts the bell with only the newest few demo updates unread for people already in the app', async () => {
+    const { app, rt } = freshApp();
+    const b = await browser(app);
+    await b.post('/api/setup/owner', OWNER);
+    seedDemo(rt, 'test');
+    rt.reload();
+    const owner = (rt.store.db.prepare('SELECT id FROM users LIMIT 1').get() as Row).id as number;
+    expect(Number((rt.store.db.prepare('SELECT COUNT(*) AS n FROM updates').get() as Row).n)).toBeGreaterThan(DEMO_UNREAD_UPDATES);
+    expect(unreadCount(rt.store, owner)).toBe(DEMO_UNREAD_UPDATES);
   });
 
   it('after removal, the next real update is unread and pushed, and no demo campaign notes remain', async () => {

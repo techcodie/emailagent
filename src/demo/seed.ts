@@ -363,7 +363,22 @@ export function seedDemo(rt: Runtime, actor: string): { rows: number } {
     const auditId = rt.store.audit(actor, 'demo.load', null, { contacts: people.length });
     const loaded = rt.store.db.prepare('SELECT id FROM updates WHERE dedupe_key = ?').get(`audit:${auditId}`) as Row | undefined;
     if (loaded) s.track('updates', Number(loaded.id));
+    markOlderUpdatesRead(s);
   });
   return { rows: count(rt, 'SELECT COUNT(*) AS n FROM demo_rows') };
+}
+
+/** How many of the newest demo updates stay unread for the people already in the app. */
+export const DEMO_UNREAD_UPDATES = 3;
+
+/** The bell starts with the few updates that matter, not a count of everything the demo made. */
+function markOlderUpdatesRead(s: Seeder): void {
+  const db = s.rt.store.db;
+  const row = db.prepare('SELECT id FROM updates ORDER BY id DESC LIMIT 1 OFFSET ?').get(DEMO_UNREAD_UPDATES) as Row | undefined;
+  if (!row) return;
+  db.prepare(
+    `INSERT INTO update_reads (user_id, last_read_id, updated_at) SELECT id, ?, ? FROM users WHERE true
+     ON CONFLICT(user_id) DO UPDATE SET last_read_id = MAX(last_read_id, excluded.last_read_id), updated_at = excluded.updated_at`,
+  ).run(Number(row.id), s.now.toISOString());
 }
 
