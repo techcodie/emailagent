@@ -51,7 +51,9 @@ export function ThreadView(props: {
   }
   const t = detail.thread;
   const who = t.contactName ?? t.contactEmail;
-  const standing = detail.contact ? STANDING[detail.contact.standing] : t.doNotEmail ? STANDING.do_not_email : null;
+  // "Can be emailed" is the usual case and goes unsaid; Kept only and Do not email are shown.
+  const standingKey = detail.contact ? detail.contact.standing : t.doNotEmail ? 'do_not_email' : null;
+  const standing = standingKey && standingKey !== 'can_email' ? STANDING[standingKey] : null;
   // The weekly email's one-line "You sent …" row already names the subject.
   const hasWeekly = detail.messages.some((m) => m.direction === 'out' && m.kind === 'campaign');
   const needsReply = t.needsReply && !t.done;
