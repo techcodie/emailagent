@@ -30,6 +30,17 @@ export class LoginLimiter {
     return { allowed: retry === 0, retryAfterSeconds: retry };
   }
 
+  /**
+   * Checks and counts a try in one step, before the slow password check. Tries sent in parallel
+   * would otherwise all pass check() before the first failure is counted. A good sign-in then
+   * calls succeed(), which takes the try back.
+   */
+  attempt(ip: string, email: string): LimitCheck {
+    const result = this.check(ip, email);
+    if (result.allowed) this.fail(ip, email);
+    return result;
+  }
+
   fail(ip: string, email: string): void {
     const now = this.clock();
     if (this.buckets.size >= MAX_KEYS) this.prune(now);
@@ -37,9 +48,11 @@ export class LoginLimiter {
     this.bump(`i:${ip}`, now);
   }
 
-  /** A good sign-in clears that address's failures (the per-IP count stays). */
+  /** A good sign-in clears that address's failures and takes back the try attempt() counted. */
   succeed(ip: string, email: string): void {
     this.buckets.delete(`e:${ip}:${email.toLowerCase()}`);
+    const perIp = this.buckets.get(`i:${ip}`);
+    if (perIp && perIp.count > 0) perIp.count -= 1;
   }
 
   private wait(key: string, max: number, now: number): number {

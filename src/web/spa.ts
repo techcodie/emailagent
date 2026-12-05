@@ -34,7 +34,7 @@ const appRequests = new WeakSet<FastifyRequest>();
 
 /** True for answers that get the app's security headers (rather than the version 1 pages' headers). */
 export function isAppRequest(request: FastifyRequest): boolean {
-  return appRequests.has(request) || request.url.startsWith('/api/');
+  return appRequests.has(request) || (request.routeOptions.url ?? request.url).startsWith('/api/');
 }
 
 export function registerSpa(app: FastifyInstance, rt: Runtime, uiDir: string = DEFAULT_UI_DIR): void {

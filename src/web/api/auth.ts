@@ -135,15 +135,13 @@ export const authPlugin: ApiPlugin = (_app, ctx) => {
   ctx.route('POST /api/auth/login', 'public', async (req) => {
     const body = parseBody(loginSchema, req.body);
     const ip = req.raw.ip;
-    const check = limiter.check(ip, body.email);
+    // Counted before the slow password check, so parallel tries cannot all slip under the limit.
+    const check = limiter.attempt(ip, body.email);
     if (!check.allowed) {
       throw new RateLimitedError(`Too many tries. Please wait ${Math.ceil(check.retryAfterSeconds / 60)} minutes and try again.`, check.retryAfterSeconds);
     }
     const user = await authenticate(rt.store, body.email, body.password);
-    if (!user) {
-      limiter.fail(ip, body.email);
-      throw new ApiHttpError(400, 'bad_request', NO_MATCH);
-    }
+    if (!user) throw new ApiHttpError(400, 'bad_request', NO_MATCH);
     limiter.succeed(ip, body.email);
     const state = requestState(req.raw);
     if (state.sessionHash) deleteSession(rt.store, state.sessionHash);

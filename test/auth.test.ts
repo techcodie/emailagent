@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, passwordProblem, verifyPassword } from '../src/auth/passwords.js';
+import { LoginLimiter } from '../src/auth/login-limit.js';
 import { issueInvite, setUserActive } from '../src/auth/users.js';
 import { addUser, browser, PASSWORD, signedIn, testApp } from './helpers/app.js';
+import { freshApp, OWNER } from './helpers/fresh-app.js';
 
 describe('passwords', () => {
   it('hashes with scrypt and verifies in constant time', async () => {
@@ -63,6 +65,31 @@ describe('sign-in and sessions', () => {
   });
 });
 
+describe('sign-in limit', () => {
+  it('counts parallel wrong passwords before checking them, so at most 5 are checked', async () => {
+    const { app, rt } = freshApp();
+    await addUser(rt, 'owner@example.com', 'owner');
+    const b = await browser(app);
+    const tries = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        app.inject({ method: 'POST', url: '/api/auth/login', headers: { cookie: b.cookie, 'content-type': 'application/json', 'x-csrf-token': b.csrf }, payload: JSON.stringify({ email: 'owner@example.com', password: 'a-wrong-password' }) }),
+      ),
+    );
+    const codes = tries.map((t) => t.statusCode);
+    expect(codes.filter((c) => c === 400).length).toBe(5);
+    expect(codes.filter((c) => c === 429).length).toBe(15);
+  });
+
+  it('takes back the counted try after a good sign-in', () => {
+    const limiter = new LoginLimiter(() => 0);
+    for (let i = 0; i < 40; i += 1) {
+      expect(limiter.attempt('1.2.3.4', `p${i}@example.com`).allowed).toBe(true);
+      limiter.succeed('1.2.3.4', `p${i}@example.com`);
+    }
+    expect(limiter.attempt('1.2.3.4', 'p@example.com').allowed).toBe(true);
+  });
+});
+
 describe('CSRF and JSON only', () => {
   it('refuses a missing or wrong CSRF token with 403 and a non-JSON body with 415', async () => {
     const { app, rt } = testApp();
@@ -76,6 +103,19 @@ describe('CSRF and JSON only', () => {
     const form = await app.inject({ method: 'POST', url: '/api/updates/read', headers: { cookie: b.cookie, 'content-type': 'application/x-www-form-urlencoded', 'x-csrf-token': b.csrf }, payload: 'upToId=0' });
     expect(form.statusCode).toBe(415);
     expect((await b.post('/api/updates/read', { upToId: 0 })).statusCode).toBe(200);
+  });
+
+  it('applies the same rules when the /api path is percent-encoded', async () => {
+    const { app } = freshApp();
+    const owner = JSON.stringify(OWNER);
+    for (const url of ['/%61pi/setup/owner', '/ap%69/setup/owner', '/%61pi/auth/login']) {
+      const plain = await app.inject({ method: 'POST', url, headers: { 'content-type': 'text/plain' }, payload: owner });
+      expect(plain.statusCode, url).toBe(415);
+      expect(plain.headers['set-cookie'], url).toBeUndefined();
+      const noToken = await app.inject({ method: 'POST', url, headers: { 'content-type': 'application/json' }, payload: owner });
+      expect(noToken.statusCode, url).toBe(403);
+    }
+    expect((await app.inject({ method: 'GET', url: '/%61pi/nothing-here' })).statusCode).toBe(404);
   });
 
   it('binds the pre-sign-in token to the pre-session cookie', async () => {

@@ -122,8 +122,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
 
   // The API: the per-IP limit, then who is signed in, then JSON-only and the CSRF header on every
   // state-changing request. Runs before the body is read, so a refused request costs little.
+  // Decided by the route the router matched, never by the raw URL: the router decodes "/%61pi/..."
+  // to an /api route, so a check on the raw text would let it skip the session, JSON and CSRF rules.
   app.addHook('onRequest', async (request, reply) => {
-    if (!request.url.startsWith('/api/')) return undefined;
+    if (!isApiRoute(request)) return undefined;
     if (!apiLimiter.allow(request.ip)) {
       reply.header('Retry-After', '60');
       return reply.code(429).send(errorBody('rate_limited', 'That was a lot of requests. Please wait a minute and try again.'));
@@ -182,11 +184,11 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
 
   app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith('/api/')) return reply.code(404).send(errorBody('not_found', 'There is nothing at this address.'));
+    if (isApiPath(request)) return reply.code(404).send(errorBody('not_found', 'There is nothing at this address.'));
     return serveAppPage(request, reply, uiDir) ?? sendPage(reply, 404, pages.notFoundPage());
   });
   app.setErrorHandler((error, request, reply) => {
-    if (request.url.startsWith('/api/')) return sendApiError(reply, error, request.routeOptions.url ?? 'unknown');
+    if (isApiRoute(request) || isApiPath(request)) return sendApiError(reply, error, request.routeOptions.url ?? 'unknown');
     const code = errorStatus(error);
     if (code >= 500) log.error('request failed', { route: request.routeOptions.url ?? 'unknown', error: error instanceof Error ? error.message : String(error) });
     const text =
@@ -452,6 +454,21 @@ function registerAdmin(app: FastifyInstance, deps: ServerDeps): void {
 }
 
 const ADMIN_ROUTE = /^\/admin(?:\/|$)/;
+
+/** True when the router matched one of the /api routes (however the path was spelled). */
+function isApiRoute(request: FastifyRequest): boolean {
+  return (request.routeOptions.url ?? '').startsWith('/api/');
+}
+
+/** For answers with no matched route (not found, unreadable): the decoded path, so "/%61pi/x" counts too. */
+function isApiPath(request: FastifyRequest): boolean {
+  const path = request.url.split('?')[0] ?? '';
+  try {
+    return decodeURIComponent(path).startsWith('/api/');
+  } catch {
+    return path.startsWith('/api/');
+  }
+}
 
 function isAdminRoute(request: FastifyRequest): boolean {
   return ADMIN_ROUTE.test(request.routeOptions.url ?? '');
