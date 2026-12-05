@@ -6,6 +6,7 @@
 
 .form-actions { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding-top: var(--s2); }
 .form-actions .grow { flex: 1; }
+.form-tests { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 .locked-note { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t1); color: var(--text-3); }
 
@@ -92,8 +93,10 @@
   .wizard-foot .row { flex-direction: column-reverse; align-items: stretch; }
   .wizard-foot .btn { flex: none; --btn-h: 44px; }
   .wizard-card .form-actions { flex-direction: column; align-items: stretch; }
-  .wizard-card .form-actions .btn { --btn-h: 44px; }
+  .wizard-card .form-actions .btn, .wizard-card .form-tests .btn { --btn-h: 44px; }
+  .wizard-card .form-tests { flex-direction: column; align-items: stretch; }
   .wizard-card .form-actions .wizard-grow { display: none; }
+  .wizard-card .form-actions > .btn-primary { order: -1; }
   .wizard-card .form-actions .wizard-back { order: 1; }
 }
 .next-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
@@ -143,9 +146,10 @@
 .kv dt { color: var(--text-3); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 
-/* In the wizard the form's own save button sits between Back (left) and Skip (right). */
+/* In the wizard: Back on the left, then Skip and the form's own save button on the right. */
 .form-actions .wizard-back { order: -2; }
 .form-actions .wizard-grow { order: -1; flex: 1; }
+@media (min-width: 600px) { .wizard-card .form-actions > .btn-primary { order: 1; } }
 .standing-chip { white-space: nowrap; }
 @media (max-width: 599px) {
   .settings-layout .list-row { flex-wrap: wrap; }

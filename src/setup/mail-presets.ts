@@ -60,7 +60,7 @@ export const MAIL_PRESETS: readonly MailPreset[] = [
       'In the Amazon SES console, open "SMTP settings" and press "Create SMTP credentials".',
       'Paste the SMTP user name and SMTP password it shows (they are not your Amazon sign-in).',
       'The server name above is for the Mumbai region. If your SES account is in another region, change "ap-south-1".',
-      'Amazon SES only sends. For replies, add the mailbox your replies go to (for example Zoho or Gmail) under "Inbox for replies".',
+      'Amazon SES only sends. For replies, add the mailbox your replies go to (for example Zoho or Gmail) under "Show replies in the app".',
     ],
     warning: null,
     helpUrl: 'https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html',

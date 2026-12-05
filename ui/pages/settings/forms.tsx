@@ -301,6 +301,8 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
   // "Advanced settings", which opens by itself when a check fails or a hidden field has a problem.
   const simple = chosen !== null && chosen.id !== 'other' && chosen.smtp !== null;
   const loginIsAddress = simple && !presetNeedsOwnUserName(chosen.id);
+  // Amazon SES only sends, so its reply mailbox is another provider's and stays in view.
+  const imapFilled = simple && chosen.imap !== null;
   const hiddenProblem = ADVANCED_FIELDS.some((f) => saving.fields[f]);
   const failing = sendResult?.ok === false || inboxResult?.ok === false || hiddenProblem;
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -374,7 +376,7 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
     <TextField
       label="User name"
       autoComplete="username"
-      placeholder={loginIsAddress ? fromEmail.trim() || 'Your full email address' : 'Usually your full email address'}
+      placeholder={loginIsAddress ? fromEmail.trim() || 'Your full email address' : preset === 'ses' ? 'The SMTP user name Amazon shows' : 'Usually your full email address'}
       value={smtp.username}
       onValue={(v) => setSmtp({ ...smtp, username: v })}
       help={loginIsAddress && !smtp.username.trim() ? 'Your sender address is used.' : undefined}
@@ -382,7 +384,7 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
     />
   );
   const passwordField = (
-    <TextField class="span-2" label={chosen?.needsAppPassword ? 'App password' : 'Password'} type="password" autoComplete="new-password" value={smtp.password} onValue={(v) => setSmtp({ ...smtp, password: v })} help={passwordHelp(init.smtp?.password)} error={saving.fields['smtp.password']} />
+    <TextField class={simple && !loginIsAddress ? undefined : 'span-2'} label={chosen?.needsAppPassword ? 'App password' : 'Password'} type="password" autoComplete="new-password" value={smtp.password} onValue={(v) => setSmtp({ ...smtp, password: v })} help={passwordHelp(init.smtp?.password)} error={saving.fields['smtp.password']} />
   );
   const inboxSwitch = (
     <Switch label="Show replies in the app" help={preset === 'ses' ? 'Amazon SES only sends. Add the mailbox your replies go to, for example on Zoho or Gmail.' : 'The app reads this mailbox every 2 minutes and keeps only replies to your emails.'} checked={inboxOn} onChecked={setInboxOn} />
@@ -469,8 +471,11 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
                   {passwordField}
                 </div>
               )}
-              <div class="subsection stack">{inboxSwitch}</div>
-              {(!init.smtpFromServer || inboxOn) && (
+              <div class="subsection stack">
+                {inboxSwitch}
+                {inboxOn && !imapFilled && imapFields}
+              </div>
+              {(!init.smtpFromServer || (inboxOn && imapFilled)) && (
                 <details class="advanced" open={advancedOpen} onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}>
                   <summary>Advanced settings</summary>
                   <div class="stack advanced-body">
@@ -484,7 +489,7 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
                         </div>
                       </fieldset>
                     )}
-                    {inboxOn && (
+                    {inboxOn && imapFilled && (
                       <fieldset class="stack" style={{ border: 0, padding: 0, margin: 0 }}>
                         <legend class="section-title">Inbox server</legend>
                         {imapFields}
@@ -519,12 +524,8 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
         </>
       )}
 
-      <TestResultNote result={sendResult} />
-      <TestResultNote result={inboxResult} />
-      <div class="form-actions">
-        <Button type="submit" variant="primary" loading={saving.busy && testing === null}>
-          {props.submitLabel}
-        </Button>
+      {/* The checks sit with the form; the row under them only saves and moves on. */}
+      <div class="form-tests">
         <Button icon="send" loading={testing === 'send'} onClick={() => void testSend()}>
           Send me a test email
         </Button>
@@ -533,6 +534,13 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
             Check the inbox connection
           </Button>
         )}
+      </div>
+      <TestResultNote result={sendResult} />
+      <TestResultNote result={inboxResult} />
+      <div class="form-actions">
+        <Button type="submit" variant="primary" loading={saving.busy && testing === null}>
+          {props.submitLabel}
+        </Button>
         {props.extraActions}
       </div>
     </form>
