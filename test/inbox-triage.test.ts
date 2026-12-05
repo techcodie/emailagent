@@ -124,6 +124,18 @@ describe('Claude reads a reply', () => {
     expect(labels.map((l) => l.label)).toEqual(['interested', 'interested']);
     const failing = rt.store.db.prepare("SELECT COUNT(*) AS n FROM updates WHERE kind = 'claude.failing'").get() as { n: number };
     expect(failing.n).toBe(1);
+    // Home's health card and Settings show it too, and a good call later clears it.
+    expect(rt.store.getMeta('claude_status')).toBe('failing');
+    expect(rt.store.getMeta('claude_last_error')).toMatch(/Claude could not read a reply/);
+  });
+
+  it('sets Claude back to working after a good call', async () => {
+    const llm = new ScriptedLlm([answer()]);
+    const { rt, mailbox } = inboxSetup({ env: claudeEnv, llm });
+    rt.store.setMeta('claude_status', 'failing');
+    mailbox.deliver(rawReply({ text: 'How many swatches do you have?' }));
+    await checkMailboxNow(rt);
+    expect(rt.store.getMeta('claude_status')).toBe('ok');
   });
 
   it('"Suggest again" asks Claude afresh for the newest reply', async () => {

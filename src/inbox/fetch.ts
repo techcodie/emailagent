@@ -10,6 +10,7 @@ import type { Runtime } from '../runtime.js';
 import type { Campaign, Recipient } from '../types.js';
 import { publishUpdate } from '../updates/publish.js';
 import { log } from '../util/log.js';
+import { localDay } from '../util/time.js';
 import { applyDeliveryReport, readDeliveryReport } from './bounces.js';
 import { cleanIncomingText } from './clean.js';
 import { MailboxError, type Mailbox, type RawMail } from './mailbox.js';
@@ -177,6 +178,7 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
       { cfg: rt.cfg, store, llm: rt.llm, budget, now: rt.now() },
     );
     if (result.aiError) claudeFailing(rt, result.aiError);
+    else if (result.by === 'claude' && store.getMeta('claude_status') === 'failing') store.setMeta('claude_status', 'ok');
     const ruleStop = isUnsubscribeRequest(cleanText);
     // Without Claude the rule decides. With Claude, both must agree before anyone is stopped for
     // good: "please don't unsubscribe me" matches the words but is no request to stop.
@@ -336,8 +338,11 @@ function stopEmails(rt: Runtime, email: string, contactId: number | null, thread
 }
 
 function claudeFailing(rt: Runtime, error: string): void {
-  const day = rt.now().toISOString().slice(0, 10);
+  const day = localDay(rt.now(), rt.cfg.schedule.timezone);
   log.warn('inbox triage fell back to rules', { error: error.replace(/[^\w .:-]/g, '').slice(0, 120) });
+  // Home's health card and Settings, Claude show this, not only the "Check the key" button.
+  rt.store.setMeta('claude_status', 'failing');
+  rt.store.setMeta('claude_last_error', 'Claude could not read a reply just now. Check the key and the credit in the Claude Console.');
   publishUpdate(rt.store, {
     kind: 'claude.failing',
     title: 'Claude could not read a reply. A simple answer was suggested instead.',
@@ -381,7 +386,7 @@ function recordFailure(rt: Runtime, err: unknown): void {
       title: `The inbox cannot be read: ${message}`,
       tone: 'problem',
       href: '/settings/email',
-      dedupeKey: `inbox.failing:${rt.now().toISOString().slice(0, 10)}`,
+      dedupeKey: `inbox.failing:${localDay(rt.now(), rt.cfg.schedule.timezone)}`,
     });
   }
 }
