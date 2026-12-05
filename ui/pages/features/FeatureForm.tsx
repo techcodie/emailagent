@@ -33,6 +33,10 @@ function inputOf(f: FeatureView | null): FeatureInput {
   };
 }
 
+function previewOf(f: FeatureView | null, url: string): string | undefined {
+  return f?.images.find((saved) => saved.url === url)?.preview;
+}
+
 export function FeatureModal(props: { feature: FeatureView | null; segments: SegmentView[]; owner: string; onClose: () => void; onSaved: (f: FeatureView) => void }) {
   const [form, setForm] = useState<FeatureInput>(() => inputOf(props.feature));
   const saving = useSaving();
@@ -98,7 +102,15 @@ export function FeatureModal(props: { feature: FeatureView | null; segments: Seg
           {form.images.map((img, i) => (
             <div key={img.id ?? i} class="card card-body stack-sm">
               <div class="row-between">
-                <strong>Picture {i + 1}</strong>
+                <div class="row" style={{ gap: 'var(--s3)' }}>
+                  {/* A saved picture shows through the app's signed address; a new address once saved. */}
+                  {previewOf(props.feature, img.url) && (
+                    <span class="thumb">
+                      <img src={previewOf(props.feature, img.url)} alt={img.alt} loading="lazy" />
+                    </span>
+                  )}
+                  <strong>Picture {i + 1}</strong>
+                </div>
                 <IconButton icon="trash" label={`Remove picture ${i + 1}`} size="sm" onClick={() => set({ images: form.images.filter((_, j) => j !== i) })} />
               </div>
               <div class="form-grid">

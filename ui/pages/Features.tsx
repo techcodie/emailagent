@@ -89,7 +89,7 @@ export default function Page(_props: { params: Record<string, string> }) {
               const image = f.images.find((i) => i.usable) ?? f.images[0];
               return (
                 <Card key={f.id} class="feature-card" flush>
-                  <div class="feature-media">{image ? <img src={image.url} alt={image.alt} loading="lazy" /> : <Icon name="image" size="lg" />}</div>
+                  <div class="feature-media">{image ? <img src={image.preview} alt={image.alt} loading="lazy" /> : <Icon name="image" size="lg" />}</div>
                   <div class="feature-body">
                     <h3>{f.name}</h3>
                     {f.description && <p class="muted" style={{ margin: 0 }}>{f.description}</p>}
