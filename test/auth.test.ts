@@ -118,6 +118,13 @@ describe('CSRF and JSON only', () => {
     expect((await app.inject({ method: 'GET', url: '/%61pi/nothing-here' })).statusCode).toBe(404);
   });
 
+  it('tells browsers to use https only when the app has an https address', async () => {
+    const { app } = testApp();
+    expect((await app.inject({ method: 'GET', url: '/health' })).headers['strict-transport-security']).toBe('max-age=31536000');
+    const { app: local } = freshApp();
+    expect((await local.inject({ method: 'GET', url: '/health' })).headers['strict-transport-security']).toBeUndefined();
+  });
+
   it('binds the pre-sign-in token to the pre-session cookie', async () => {
     const { app } = testApp();
     const b = await browser(app);

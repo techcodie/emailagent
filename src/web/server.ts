@@ -163,7 +163,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     return undefined;
   });
 
+  // On https, browsers are told to use https only, so nobody on the way can keep a later visit
+  // (to the setup or sign-in page) on plain http.
   app.addHook('onSend', async (request, reply, payload) => {
+    if (rt.cfg.web.publicBaseUrl.startsWith('https:')) reply.header('Strict-Transport-Security', 'max-age=31536000');
     if (isAppRequest(request)) {
       // Iframe endpoints set their own sandbox policy and frame rule; hashed assets their cache rule.
       if (!reply.getHeader('Content-Security-Policy')) reply.header('Content-Security-Policy', APP_CSP);
