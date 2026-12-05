@@ -270,7 +270,7 @@ Run it every night from the `outreach` user's crontab: `30 2 * * * /usr/local/bi
 
 The writer, the facts step, the QA review and the Inbox (labels, summaries and suggested answers) use Claude through the Anthropic API. Give the app credentials in one of these ways:
 
-- **In the app,** open Settings → Claude (or the Claude step of the setup), paste a key from the Claude Console and press Save. It is kept encrypted and shows as "Saved, ends in 4f2a". "Try without AI for now" switches to offline mode: emails are built from sentences on your page, and replies get simple labels and ready-made answers. Settings → Claude also shows this month's AI cost.
+- **In the app,** open Settings → Claude (or the Claude step of the setup), paste a key from the Claude Console and press Save. It is kept encrypted and shows as "Saved, ends in 4f2a" (to the owner only). "Try without AI for now" switches to offline mode: emails are built from sentences on your page, and replies get simple labels and ready-made answers. Settings → Claude also shows this month's AI cost.
 - **On your own computer,** run `ant auth login` once. The Anthropic SDK finds that login.
 - **On the server,** set `ANTHROPIC_API_KEY` in `.env`.
 

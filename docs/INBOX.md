@@ -55,9 +55,18 @@ app only when you send. Text in incoming emails is treated as information, never
 ## "Stop emailing me"
 
 If a reply asks to stop ("unsubscribe", "remove me", "please don't email me" and similar), the
-person goes on the **Do not email** list at once, and their consent is marked withdrawn. The
-Inbox and the Updates show it. This is never undone automatically; only the owner can take
-someone off the list.
+person who wrote it goes on the **Do not email** list at once, and their consent is marked
+withdrawn. The Inbox and the Updates show it. This is never undone automatically; only the owner
+can take someone off the list.
+
+- It applies to the person who wrote. If someone in copy asks to be left out, only they are
+  stopped, not the contact the email went to.
+- Our own email quoted under the reply never counts, even when the mail app does not mark the
+  quote with ">" (our footer contains the word "unsubscribe"). Phrases like "please don't
+  unsubscribe me" or "remove me from the CC" do not count either.
+- With Claude on, the words and Claude must agree. When they do not, nobody is stopped: the
+  conversation waits in **Needs reply** marked "May be asking to stop emails", and one tap on
+  **Do not email** settles it. Without Claude, the words decide.
 
 You can also press **Do not email** on any conversation yourself.
 
@@ -70,6 +79,9 @@ in the same mailbox. The app reads them:
   counts as a hard bounce. Hard bounces count towards the automatic pause, exactly like bounces
   reported by Amazon SES.
 - A temporary failure (4.x.x) is only recorded.
+- A report counts only when it returns the Message-ID of an email we sent. Anyone can write a
+  "could not deliver" email that names a customer, so a report without one of our Message-IDs is
+  ignored. (Amazon SES reports are different: they arrive signed.)
 
 Bounce reports never show as conversations.
 

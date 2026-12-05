@@ -426,7 +426,7 @@ Version 2 adds an app in the browser on top of everything above. The pipeline, t
 - `src/settings/keys.ts` lists every setting. The keys are the version 1 environment variable names, each with a zod check and a `secret` flag.
 - The effective config is built in this order: first-run defaults, then settings saved in the app, then the server's environment. A non-empty environment variable always wins; the app shows those fields as "Set on the server". `loadConfig` itself is unchanged.
 - `SMTP_URL` is put together from the `SMTP_*` settings (user and password URL-encoded) unless the environment sets it.
-- Secrets (the Claude key, mail passwords, the push key) are saved encrypted with AES-256-GCM. The key comes from `TOKEN_SECRET` through HKDF, and the setting's name is bound in, so a value cannot be moved to another key. The browser only ever sees "Saved, ends in 4f2a".
+- Secrets (the Claude key, mail passwords, the push key) are saved encrypted with AES-256-GCM. The key comes from `TOKEN_SECRET` through HKDF, and the setting's name is bound in, so a value cannot be moved to another key. The browser only ever sees "Saved" (and, for the Claude key, the owner sees "ends in 4f2a"); no character of a mail password is ever sent back.
 - `TOKEN_SECRET` comes from the environment, or is made once and kept in `<data folder>/token-secret` (readable by the owner only). So a fresh folder needs no `.env`.
 - While nobody owns the install, the server keeps a one-time setup code in `<data folder>/setup-code.txt` and prints it. Creating the owner account needs it, unless the request comes from the same computer.
 

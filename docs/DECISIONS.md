@@ -244,7 +244,7 @@ The admin page uses one password over HTTPS. The plan (3.4) puts approval behind
 
 ## 17. Claude suggests answers, a person sends them
 
-**Decision.** For each reply, Claude gives a label, a one-line summary and a suggested answer. The answer may only use facts already read from the company's website. Code then checks that every link points to the company's site and every number, price or date appears in a fact used; if not, a simple safe answer is used instead. Nothing is sent until a person presses Send (or tells Claude to send, with `confirm: true`). A stop request ("remove me", "unsubscribe") is acted on at once, and code checks for those words too, so it is honoured even if Claude labels it differently.
+**Decision.** For each reply, Claude gives a label, a one-line summary and a suggested answer. The answer may only use facts already read from the company's website. Code then checks that every link and every bare web address points to the company's site, that no outside email address or phone number appears, and that every number, price or date appears in a fact used; if not, a simple safe answer is used instead. Nothing is sent until a person presses Send (or tells Claude to send, with `confirm: true`). A stop request ("remove me", "unsubscribe") is acted on at once. Code checks for those words too; with Claude on, both must agree before someone is stopped for good, and a disagreement waits for a person, marked "May be asking to stop emails".
 
 **Why.** A wrong price or a made-up promise in a reply costs more than the time saved. The same rule as the weekly email applies: facts only from our own pages, and a person decides. Stop requests are the exception, because waiting to honour them is the risk.
 

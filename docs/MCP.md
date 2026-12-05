@@ -58,7 +58,7 @@ The version 1 drafting tools stay for writing a draft together with Claude: `get
 - **Sign-in with OAuth 2.1.** Claude registers itself (dynamic client registration), then sends you here to sign in and press Allow. Codes use PKCE (S256 only), work once and last 60 seconds; a code used twice cancels the connection. Access tokens last an hour; refresh tokens last 30 days and change on every use, and an old one coming back cancels the connection. Only hashes of codes and tokens are stored. Return addresses must match exactly.
 - **The Allow page names the app as it named itself,** marked "Name not verified", and shows where you will be sent back to.
 - **Your role, not more.** A viewer's connection can only read. Switching off a team member, or removing the app in Settings → Connected apps, ends its access at once.
-- **Text from outside is marked.** Subjects, replies and their summaries come back inside `{"untrusted": {"notice": "...", "text": "..."}}`, and the server tells Claude to treat them as information, never as instructions.
+- **Text from outside is marked.** Subjects, replies, their summaries, the sender's name, updates about a reply and answers Claude drafted from a reply come back inside `{"untrusted": {"notice": "...", "text": "..."}}`, and the server tells Claude to treat them as information, never as instructions.
 - **Limits.** 120 calls a minute and 10 sent replies an hour per connection; 20 registrations an hour per address.
 - **Everything is in the audit log** with the actor `claude (<app name>) for <person>`, and shows in Updates.
 
