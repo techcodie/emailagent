@@ -27,13 +27,13 @@ const emailInput = {
 };
 
 describe('settings API', () => {
-  it('never sends a saved password back, only its last four characters', async () => {
+  it('never sends a saved password back, not even its last four characters', async () => {
     const { b, rt } = await ownerBrowser();
     const res = await b.post('/api/settings/email', emailInput, 'PUT');
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain(SMTP_PASSWORD);
     const view = res.json() as SettingsView;
-    expect(view.email.smtp?.password).toEqual({ saved: true, endsWith: '7k3q', fromServer: false });
+    expect(view.email.smtp?.password).toEqual({ saved: true, endsWith: null, fromServer: false });
     expect(view.email.imap?.password.saved).toBe(true);
     expect(view.email.imap?.username).toBe('hello@example.com');
     const again = await b.get('/api/settings');
@@ -51,7 +51,7 @@ describe('settings API', () => {
     await b.post('/api/settings/email', emailInput, 'PUT');
     const { password: _p, ...smtpWithout } = emailInput.smtp;
     const kept = await b.post('/api/settings/email', { ...emailInput, smtp: smtpWithout }, 'PUT');
-    expect((kept.json() as SettingsView).email.smtp?.password.endsWith).toBe('7k3q');
+    expect((kept.json() as SettingsView).email.smtp?.password.saved).toBe(true);
     const local = await b.post('/api/settings/email', { ...emailInput, smtp: { ...emailInput.smtp, host: '127.0.0.1' } }, 'PUT');
     expect(local.statusCode).toBe(400);
     expect(local.json()).toMatchObject({ error: { fields: { 'smtp.host': expect.stringMatching(/private/) } } });
@@ -85,7 +85,13 @@ describe('settings API', () => {
     const { app, b, rt, transport } = await ownerBrowser();
     await addUser(rt, 'viewer@example.com', 'viewer', 'Vani');
     const viewer = await signedIn(app, 'viewer@example.com');
-    expect((await viewer.get('/api/settings')).statusCode).toBe(200);
+    expect((await b.post('/api/settings/email', emailInput, 'PUT')).statusCode).toBe(200);
+    expect(((await b.get('/api/settings')).json() as SettingsView).email.smtp?.username).toBe('hello@example.com');
+    const seen = await viewer.get('/api/settings');
+    expect(seen.statusCode).toBe(200);
+    const redacted = seen.json() as SettingsView;
+    expect(redacted.claude.key.endsWith).toBeNull();
+    expect([redacted.email.smtp?.username ?? '', redacted.email.smtp?.host ?? '', redacted.email.imap?.username ?? '']).toEqual(['', '', '']);
     expect((await viewer.post('/api/settings/claude', { mode: 'offline' }, 'PUT')).statusCode).toBe(403);
 
     const outsider = await b.post('/api/settings/email/test-send', { to: 'stranger@example.net' });

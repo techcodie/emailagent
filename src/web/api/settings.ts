@@ -10,7 +10,7 @@ import { getUserByEmail, getUserRow, issueInvite, insertUser, listUsers, setUser
 import { isEmail } from '../../config.js';
 import { removeDemo } from '../../demo/index.js';
 import type { Runtime } from '../../runtime.js';
-import { settingsView } from '../../settings/views.js';
+import { settingsView, settingsViewFor } from '../../settings/views.js';
 import { MAIL_PRESETS } from '../../setup/mail-presets.js';
 import { setupSummary } from '../../setup/state.js';
 import {
@@ -92,7 +92,7 @@ export const settingsPlugin: ApiPlugin = (_app, ctx) => {
   const view = () => settingsView(rt);
   const actorOf = (req: { user: AuthUser | null }) => ctx.actor(requireUser(req));
 
-  ctx.route('GET /api/settings', 'viewer', view);
+  ctx.route('GET /api/settings', 'viewer', (req) => settingsViewFor(rt, requireUser(req).role));
   ctx.route('GET /api/settings/mail-presets', 'viewer', () => [...MAIL_PRESETS]);
 
   ctx.route('PUT /api/settings/company', 'owner', (req) => {

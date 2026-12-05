@@ -11,7 +11,9 @@ import type {
   MailSecurity,
   NotificationSettings,
   PushKind,
+  Role,
   ScheduleSettings,
+  SecretStatus,
   SegmentView,
   SendingState,
   SettingsView,
@@ -156,7 +158,7 @@ export function emailView(rt: Runtime): EmailAccountSettings {
           port: Number(v.SMTP_PORT ?? '') || (v.SMTP_SECURITY === 'tls' ? 465 : 587),
           security: security(v.SMTP_SECURITY, 'starttls'),
           username: v.SMTP_USER ?? '',
-          password: secretStatus(v.SMTP_PASSWORD, envHas(rt, 'SMTP_PASSWORD')),
+          password: secretStatus(v.SMTP_PASSWORD, envHas(rt, 'SMTP_PASSWORD'), false),
         }
       : null,
     imap: imapHost
@@ -165,7 +167,7 @@ export function emailView(rt: Runtime): EmailAccountSettings {
           port: Number(v.IMAP_PORT ?? '') || 993,
           security: security(v.IMAP_SECURITY, 'tls'),
           username: v.IMAP_USER ?? '',
-          password: secretStatus(v.IMAP_PASSWORD, envHas(rt, 'IMAP_PASSWORD')),
+          password: secretStatus(v.IMAP_PASSWORD, envHas(rt, 'IMAP_PASSWORD'), false),
           folder: (v.IMAP_FOLDER ?? '').trim() || 'INBOX',
         }
       : null,
@@ -316,6 +318,26 @@ export function sendingView(rt: Runtime): SendingState {
   if (!state.stopped) return { stopped: false, reason: null, at: null, by: null };
   const row = rt.store.db.prepare("SELECT actor FROM audit_log WHERE action = 'sending.stop_all' ORDER BY id DESC LIMIT 1").get() as Row | undefined;
   return { stopped: true, reason: state.reason, at: state.at, by: row ? String(row.actor) : null };
+}
+
+/**
+ * What a team member who is not the owner sees: no mail servers, user names or key endings. They
+ * cannot change these settings, and they are the most useful details to someone guessing a password.
+ */
+export function settingsViewFor(rt: Runtime, role: Role): SettingsView {
+  const view = settingsView(rt);
+  if (role === 'owner') return view;
+  const hide = (s: SecretStatus): SecretStatus => ({ ...s, endsWith: null });
+  const { email, claude } = view;
+  return {
+    ...view,
+    email: {
+      ...email,
+      smtp: email.smtp ? { ...email.smtp, host: '', username: '', password: hide(email.smtp.password) } : null,
+      imap: email.imap ? { ...email.imap, host: '', username: '', password: hide(email.imap.password) } : null,
+    },
+    claude: { ...claude, key: hide(claude.key), lastError: null },
+  };
 }
 
 export function settingsView(rt: Runtime): SettingsView {

@@ -41,7 +41,11 @@ export function decryptSecret(tokenSecret: string, name: string, stored: string)
 }
 
 /** What the app may know about a secret: whether it is saved and its last 4 characters. */
-export function secretStatus(value: string | null | undefined, fromServer: boolean): SecretStatus {
+/**
+ * Whether a secret is saved. `showTail` gives its last 4 characters, for API keys only: the tail
+ * of a mailbox password would help anyone guessing it.
+ */
+export function secretStatus(value: string | null | undefined, fromServer: boolean, showTail = true): SecretStatus {
   const saved = typeof value === 'string' && value.length > 0;
-  return { saved, endsWith: saved && value.length >= 8 ? value.slice(-4) : null, fromServer };
+  return { saved, endsWith: showTail && saved && value.length >= 8 ? value.slice(-4) : null, fromServer };
 }
