@@ -4,7 +4,7 @@
  * the Settings page only decide what happens afterwards.
  */
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type {
   ClaudeSettings,
   ClaudeSettingsInput,
@@ -24,6 +24,7 @@ import { Banner, Button, Checkbox, Chip, Field, Icon, Select, Switch, TextField,
 import { api, ApiError, errorMessage } from '../../lib/api.js';
 import { count, formatRupees } from '../../lib/format.js';
 import { useApi } from '../../lib/hooks.js';
+import { ADVANCED_FIELDS, presetNeedsOwnUserName, smtpUserName } from './email-form.js';
 import './settings.css';
 
 export type Fields = Record<string, string>;
@@ -296,6 +297,17 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
   const saving = useSaving();
   const locked = new Set(init.lockedFields);
   const chosen = presets.data?.find((p) => p.id === preset) ?? null;
+  // A preset fills in every server field, so the owner sees only the password; the rest waits under
+  // "Advanced settings", which opens by itself when a check fails or a hidden field has a problem.
+  const simple = chosen !== null && chosen.id !== 'other' && chosen.smtp !== null;
+  const loginIsAddress = simple && !presetNeedsOwnUserName(chosen.id);
+  const hiddenProblem = ADVANCED_FIELDS.some((f) => saving.fields[f]);
+  const failing = sendResult?.ok === false || inboxResult?.ok === false || hiddenProblem;
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  useEffect(() => {
+    if (failing) setAdvancedOpen(true);
+  }, [failing]);
+  const smtpUser = (): string => smtpUserName(smtp.username, fromEmail, loginIsAddress);
 
   const pick = (p: MailPreset) => {
     setPreset(p.id);
@@ -319,7 +331,7 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
     fromName: fromName.trim(),
     fromEmail: fromEmail.trim(),
     replyTo: replyTo.trim() || null,
-    ...(mode === 'smtp' ? { smtp: { host: smtp.host.trim(), port: Number(smtp.port) || 465, security: smtp.security, username: smtp.username.trim(), password: smtp.password || undefined }, imap: imapInput() } : {}),
+    ...(mode === 'smtp' ? { smtp: { host: smtp.host.trim(), port: Number(smtp.port) || 465, security: smtp.security, username: smtpUser(), password: smtp.password || undefined }, imap: imapInput() } : {}),
   });
 
   const save = async (): Promise<boolean> => saving.run(() => props.onSave(input()));
@@ -343,13 +355,53 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
     setInboxResult(null);
     try {
       const imapBody = imapInput();
-      setInboxResult(await api('POST /api/inbox/test-connection', { body: imapBody ? { imap: sameLogin ? { ...imapBody, username: smtp.username.trim(), password: smtp.password || undefined } : imapBody } : {} }));
+      setInboxResult(await api('POST /api/inbox/test-connection', { body: imapBody ? { imap: sameLogin ? { ...imapBody, username: smtpUser(), password: smtp.password || undefined } : imapBody } : {} }));
     } catch (err) {
       setInboxResult({ ok: false, message: err instanceof ApiError && err.status === 404 ? 'The inbox check is not available yet.' : errorMessage(err), hint: null });
     } finally {
       setTesting(null);
     }
   };
+
+  const smtpServerFields = (
+    <>
+      <TextField label="Server" placeholder="smtp.yourprovider.com" value={smtp.host} onValue={(v) => setSmtp({ ...smtp, host: v })} error={saving.fields['smtp.host']} />
+      <TextField label="Port" type="number" inputMode="numeric" value={smtp.port} onValue={(v) => setSmtp({ ...smtp, port: v })} error={saving.fields['smtp.port']} />
+      <Select label="Security" value={smtp.security} options={SECURITY_OPTIONS} onValue={(v) => setSmtp({ ...smtp, security: v })} />
+    </>
+  );
+  const userField = (
+    <TextField
+      label="User name"
+      autoComplete="username"
+      placeholder={loginIsAddress ? fromEmail.trim() || 'Your full email address' : 'Usually your full email address'}
+      value={smtp.username}
+      onValue={(v) => setSmtp({ ...smtp, username: v })}
+      help={loginIsAddress && !smtp.username.trim() ? 'Your sender address is used.' : undefined}
+      error={saving.fields['smtp.username']}
+    />
+  );
+  const passwordField = (
+    <TextField class="span-2" label={chosen?.needsAppPassword ? 'App password' : 'Password'} type="password" autoComplete="new-password" value={smtp.password} onValue={(v) => setSmtp({ ...smtp, password: v })} help={passwordHelp(init.smtp?.password)} error={saving.fields['smtp.password']} />
+  );
+  const inboxSwitch = (
+    <Switch label="Show replies in the app" help={preset === 'ses' ? 'Amazon SES only sends. Add the mailbox your replies go to, for example on Zoho or Gmail.' : 'The app reads this mailbox every 2 minutes and keeps only replies to your emails.'} checked={inboxOn} onChecked={setInboxOn} />
+  );
+  const imapFields = (
+    <div class="form-grid">
+      <TextField label="Inbox server (IMAP)" placeholder="imap.yourprovider.com" value={imap.host} onValue={(v) => setImap({ ...imap, host: v })} error={saving.fields['imap.host']} />
+      <TextField label="Port" type="number" inputMode="numeric" value={imap.port} onValue={(v) => setImap({ ...imap, port: v })} />
+      <Select label="Security" value={imap.security} options={SECURITY_OPTIONS} onValue={(v) => setImap({ ...imap, security: v })} />
+      <TextField label="Folder" value={imap.folder} onValue={(v) => setImap({ ...imap, folder: v })} help="Usually INBOX." />
+      <Checkbox class="span-2" label="Use the same user name and password as for sending" checked={sameLogin} onChecked={setSameLogin} />
+      {!sameLogin && (
+        <>
+          <TextField label="User name" value={imap.username} onValue={(v) => setImap({ ...imap, username: v })} error={saving.fields['imap.username']} />
+          <TextField label="Password" type="password" autoComplete="new-password" value={imap.password} onValue={(v) => setImap({ ...imap, password: v })} help={passwordHelp(init.imap?.password)} error={saving.fields['imap.password']} />
+        </>
+      )}
+    </div>
+  );
 
   return (
     <form class="stack-lg" onSubmit={submit} noValidate>
@@ -405,40 +457,65 @@ export function EmailForm(props: { initial: EmailAccountSettings; onSave: (input
               {chosen.warning}
             </Banner>
           )}
-          {init.smtpFromServer ? (
-            <Banner tone="info" inline icon="lock">
-              The sending server is set on the server.
-            </Banner>
+          {simple ? (
+            <>
+              {init.smtpFromServer ? (
+                <Banner tone="info" inline icon="lock">
+                  The sending server is set on the server.
+                </Banner>
+              ) : (
+                <div class="form-grid">
+                  {!loginIsAddress && userField}
+                  {passwordField}
+                </div>
+              )}
+              <div class="subsection stack">{inboxSwitch}</div>
+              {(!init.smtpFromServer || inboxOn) && (
+                <details class="advanced" open={advancedOpen} onToggle={(e) => setAdvancedOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                  <summary>Advanced settings</summary>
+                  <div class="stack advanced-body">
+                    <p class="cell-sub" style={{ margin: 0 }}>Filled in for {chosen.label}. Change these only if your provider tells you to.</p>
+                    {!init.smtpFromServer && (
+                      <fieldset class="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+                        <legend class="section-title">Sending server</legend>
+                        <div class="form-grid">
+                          {smtpServerFields}
+                          {loginIsAddress && userField}
+                        </div>
+                      </fieldset>
+                    )}
+                    {inboxOn && (
+                      <fieldset class="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+                        <legend class="section-title">Inbox server</legend>
+                        {imapFields}
+                      </fieldset>
+                    )}
+                  </div>
+                </details>
+              )}
+            </>
           ) : (
-            <fieldset class="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend class="section-title">Sending (SMTP)</legend>
-              <div class="form-grid">
-                <TextField label="Server" placeholder="smtp.yourprovider.com" value={smtp.host} onValue={(v) => setSmtp({ ...smtp, host: v })} error={saving.fields['smtp.host']} />
-                <TextField label="Port" type="number" inputMode="numeric" value={smtp.port} onValue={(v) => setSmtp({ ...smtp, port: v })} error={saving.fields['smtp.port']} />
-                <Select label="Security" value={smtp.security} options={SECURITY_OPTIONS} onValue={(v) => setSmtp({ ...smtp, security: v })} />
-                <TextField label="User name" autoComplete="username" placeholder="Usually your full email address" value={smtp.username} onValue={(v) => setSmtp({ ...smtp, username: v })} error={saving.fields['smtp.username']} />
-                <TextField class="span-2" label={chosen?.needsAppPassword ? 'App password' : 'Password'} type="password" autoComplete="new-password" value={smtp.password} onValue={(v) => setSmtp({ ...smtp, password: v })} help={passwordHelp(init.smtp?.password)} error={saving.fields['smtp.password']} />
+            <>
+              {init.smtpFromServer ? (
+                <Banner tone="info" inline icon="lock">
+                  The sending server is set on the server.
+                </Banner>
+              ) : (
+                <fieldset class="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend class="section-title">Sending (SMTP)</legend>
+                  <div class="form-grid">
+                    {smtpServerFields}
+                    {userField}
+                    {passwordField}
+                  </div>
+                </fieldset>
+              )}
+              <div class="subsection stack">
+                {inboxSwitch}
+                {inboxOn && imapFields}
               </div>
-            </fieldset>
+            </>
           )}
-          <div class="subsection stack">
-            <Switch label="Show replies in the app" help={preset === 'ses' ? 'Amazon SES only sends. Add the mailbox your replies go to, for example on Zoho or Gmail.' : 'The app reads this mailbox every 2 minutes and keeps only replies to your emails.'} checked={inboxOn} onChecked={setInboxOn} />
-            {inboxOn && (
-              <div class="form-grid">
-                <TextField label="Inbox server (IMAP)" placeholder="imap.yourprovider.com" value={imap.host} onValue={(v) => setImap({ ...imap, host: v })} error={saving.fields['imap.host']} />
-                <TextField label="Port" type="number" inputMode="numeric" value={imap.port} onValue={(v) => setImap({ ...imap, port: v })} />
-                <Select label="Security" value={imap.security} options={SECURITY_OPTIONS} onValue={(v) => setImap({ ...imap, security: v })} />
-                <TextField label="Folder" value={imap.folder} onValue={(v) => setImap({ ...imap, folder: v })} help="Usually INBOX." />
-                <Checkbox class="span-2" label="Use the same user name and password as for sending" checked={sameLogin} onChecked={setSameLogin} />
-                {!sameLogin && (
-                  <>
-                    <TextField label="User name" value={imap.username} onValue={(v) => setImap({ ...imap, username: v })} error={saving.fields['imap.username']} />
-                    <TextField label="Password" type="password" autoComplete="new-password" value={imap.password} onValue={(v) => setImap({ ...imap, password: v })} help={passwordHelp(init.imap?.password)} error={saving.fields['imap.password']} />
-                  </>
-                )}
-              </div>
-            )}
-          </div>
         </>
       )}
 

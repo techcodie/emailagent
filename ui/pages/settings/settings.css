@@ -40,9 +40,17 @@
 .help-box { border-radius: var(--r2); background: var(--surface-2); border: 1px solid var(--border); padding: var(--s4); }
 .help-box h3 { margin: 0 0 var(--s2); font-size: var(--t2); }
 .help-box ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--text-2); list-style: decimal; }
-.help-box a { font-weight: var(--w-semibold); }
+.help-box a { font-weight: var(--w-semibold); display: inline-flex; align-items: center; gap: 4px; }
 
 .subsection { border-top: 1px solid var(--border); padding-top: var(--s5); margin-top: var(--s2); }
+.advanced { border: 1px solid var(--border); border-radius: var(--r2); padding: 0 var(--s4); }
+.advanced > summary { display: flex; align-items: center; gap: var(--s2); min-height: 48px; cursor: pointer; font-weight: var(--w-semibold); color: var(--text-2); list-style: none; }
+.advanced > summary::-webkit-details-marker { display: none; }
+.advanced > summary::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--d-fast) var(--ease); }
+.advanced[open] > summary::after { transform: rotate(-135deg); }
+.advanced[open] { padding-bottom: var(--s4); }
+.advanced-body { gap: var(--s5); }
+.advanced-body .section-title { font-size: var(--t2); margin-bottom: var(--s1); }
 
 /* Day toggles */
 .day-toggles { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -76,7 +84,18 @@
 .wizard-foot .row { gap: var(--s2); }
 /* In the phone column a flex-basis of 0 would squash the buttons to their text height, so only
    buttons side by side in a row share the width; every wizard button is 44px tall on a phone. */
-@media (max-width: 599px) { .wizard-card { padding: var(--s5) var(--s4); } .wizard-foot { flex-direction: column-reverse; align-items: stretch; } .wizard-foot .row { justify-content: stretch; } .wizard-foot .row > .btn { flex: 1; } .wizard-foot > .btn { flex: none; } .wizard-foot .btn { --btn-h: 44px; } }
+/* On a phone the main button comes first and full width, then Skip, then Back at the bottom. */
+@media (max-width: 599px) {
+  .wizard-card { padding: var(--s5) var(--s4); }
+  .wizard-foot { flex-direction: column-reverse; align-items: stretch; }
+  .wizard-foot > span:empty { display: none; }
+  .wizard-foot .row { flex-direction: column-reverse; align-items: stretch; }
+  .wizard-foot .btn { flex: none; --btn-h: 44px; }
+  .wizard-card .form-actions { flex-direction: column; align-items: stretch; }
+  .wizard-card .form-actions .btn { --btn-h: 44px; }
+  .wizard-card .form-actions .wizard-grow { display: none; }
+  .wizard-card .form-actions .wizard-back { order: 1; }
+}
 .next-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .next-list li { display: flex; gap: var(--s3); align-items: flex-start; }
 .next-list .icon { color: var(--good); margin-top: 2px; flex: none; }
