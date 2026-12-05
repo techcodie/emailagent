@@ -6,7 +6,7 @@
  */
 import { useState } from 'preact/hooks';
 import type { OAuthConsentView, Role } from '../../src/api/contract.js';
-import { Badge, Banner, Button, Card, EmptyState, Icon, Skeleton } from '../components/index.js';
+import { Badge, Banner, Button, Card, Checkbox, EmptyState, Icon, Skeleton } from '../components/index.js';
 import { api, errorMessage } from '../lib/api.js';
 import { useApi } from '../lib/hooks.js';
 import { useQueryParam } from '../lib/router.js';
@@ -26,6 +26,9 @@ function ConsentCard(props: { view: OAuthConsentView; role: Role | undefined; re
   const [busy, setBusy] = useState<'allow' | 'deny' | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // An app that does not go back to Claude may be someone else's: one more tick before Allow.
+  const trusted = claudeHost(view.redirectHost);
+  const [vouched, setVouched] = useState(false);
 
   const decide = async (allow: boolean) => {
     setBusy(allow ? 'allow' : 'deny');
@@ -61,7 +64,7 @@ function ConsentCard(props: { view: OAuthConsentView; role: Role | undefined; re
           <h1 id="page-title" tabIndex={-1}>
             Allow {view.clientName} to use your outreach app?
           </h1>
-          {claudeHost(view.redirectHost) ? (
+          {trusted ? (
             <Badge label="The name is chosen by the app; the address it goes back to is checked">Goes back to {view.redirectHost}</Badge>
           ) : (
             <Banner tone="problem" inline>
@@ -102,11 +105,13 @@ function ConsentCard(props: { view: OAuthConsentView; role: Role | undefined; re
           </ul>
         </div>
 
+        {!trusted && <Checkbox checked={vouched} onChecked={setVouched} label={`I set up the app at ${view.redirectHost} myself`} />}
+
         <div class="consent-actions">
           <Button variant="secondary" size="lg" loading={busy === 'deny'} disabled={busy !== null} onClick={() => void decide(false)}>
             Don't allow
           </Button>
-          <Button variant="primary" size="lg" loading={busy === 'allow'} disabled={busy !== null} onClick={() => void decide(true)}>
+          <Button variant="primary" size="lg" loading={busy === 'allow'} disabled={busy !== null || (!trusted && !vouched)} onClick={() => void decide(true)}>
             Allow
           </Button>
         </div>
