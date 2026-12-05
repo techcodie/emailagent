@@ -39,6 +39,30 @@ function answer(overrides: Record<string, unknown> = {}): Record<string, unknown
   };
 }
 
+describe('a reply that only looks like a request to stop', () => {
+  it('asks a person when Claude reads it differently, and stops no one', async () => {
+    const llm = new ScriptedLlm([answer({ label: 'interested', summary: 'Wants more weekly emails.', answer: 'Thank you, glad you enjoy them.', usedFactIds: [] })]);
+    const { rt, mailbox, meera } = inboxSetup({ env: claudeEnv, llm });
+    mailbox.deliver(rawReply({ text: 'Please never unsubscribe me! Actually, stop emailing me on Sundays only.' }), new Date());
+    await checkMailboxNow(rt);
+    expect(rt.store.isSuppressed('meera@example.net')).toBe(false);
+    expect(rt.store.getConsent(meera)?.status).toBe('granted');
+    const thread = rt.store.db.prepare('SELECT label, summary, needs_reply FROM mail_threads').get() as { label: string; summary: string; needs_reply: number };
+    expect(thread).toMatchObject({ label: 'interested', needs_reply: 1 });
+    expect(thread.summary).toMatch(/^May be asking to stop emails/);
+    const update = rt.store.db.prepare("SELECT title, tone FROM updates WHERE kind = 'reply.received'").get() as { title: string; tone: string };
+    expect(update).toEqual({ title: 'Reply from Meera: may be asking to stop emails', tone: 'attention' });
+  });
+
+  it('stops at once when Claude agrees', async () => {
+    const llm = new ScriptedLlm([answer({ label: 'unsubscribe_request', summary: 'Asks to stop.', needsReply: false, answer: '', usedFactIds: [] })]);
+    const { rt, mailbox } = inboxSetup({ env: claudeEnv, llm });
+    mailbox.deliver(rawReply({ text: 'Please stop emailing me.' }), new Date());
+    await checkMailboxNow(rt);
+    expect(rt.store.isSuppressed('meera@example.net')).toBe(true);
+  });
+});
+
 describe('Claude reads a reply', () => {
   it('stores the label, summary and suggestion with the facts it used', async () => {
     const llm = new ScriptedLlm([answer()]);

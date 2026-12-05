@@ -34,3 +34,23 @@ describe('cleaning a reply before Claude reads it', () => {
     expect(cleanIncomingText('x'.repeat(5000), []).length).toBeLessThanOrEqual(CLEAN_MAX + 1);
   });
 });
+
+describe('cutting our own email out of a reply', () => {
+  const footer = 'Unsubscribe with one click: https://agent.example.com/u/abcdefghijklmnopqrstuvwxyz.0123456789';
+  const ours = 'Hi Meera,\n\nOur fabric library now has 1,200 swatches.\n\nSearch by colour or weave.';
+
+  it('cuts a Zoho style header and our footer, even when the quote has no ">"', () => {
+    const zoho = `Sounds good, tell me more.\n\n---- On Tue, 09 Dec 2026 10:00:00 +0530 Rangmanch Costumes wrote ----\n\nOur fabric library now has 1,200 swatches.\n${footer}`;
+    expect(cleanIncomingText(zoho)).toBe('Sounds good, tell me more.');
+  });
+
+  it('cuts an "On ... wrote:" header wrapped over two lines', () => {
+    const wrapped = `Sounds good, tell me more.\n\nOn Tue, 9 Dec 2026 at 10:00, Rangmanch Costumes\n<hello@mail.example.com> wrote:\n\nOur fabric library now has 1,200 swatches.\n${footer}`;
+    expect(cleanIncomingText(wrapped)).toBe('Sounds good, tell me more.');
+  });
+
+  it('cuts at our footer or at a line of our email when no header is left', () => {
+    expect(cleanIncomingText(`Yes please.\n${footer}`)).toBe('Yes please.');
+    expect(cleanIncomingText('Yes please.\nOur fabric library now has 1,200 swatches.\nmore quoted text', [], [ours])).toBe('Yes please.');
+  });
+});

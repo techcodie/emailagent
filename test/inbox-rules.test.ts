@@ -23,6 +23,10 @@ describe('offline rules', () => {
 
   it('does not treat ordinary words as a request to stop', () => {
     expect(isUnsubscribeRequest('Please stop by our studio next week')).toBe(false);
+    expect(isUnsubscribeRequest("Please don't unsubscribe me, I love these emails")).toBe(false);
+    expect(isUnsubscribeRequest('I do not want to unsubscribe.')).toBe(false);
+    expect(isUnsubscribeRequest('Please remove me from the CC, Raj handles this now.')).toBe(false);
+    expect(isUnsubscribeRequest('Please remove me from your list')).toBe(true);
   });
 
   it('spots automatic replies from headers and subjects', () => {

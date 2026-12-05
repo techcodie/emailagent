@@ -26,6 +26,8 @@ const OPEN_THREAD_DAYS = 30;
 const FAILING_AFTER = 3;
 const DAY_MS = 86_400_000;
 
+const MAYBE_STOP = 'May be asking to stop emails: please read it, and press Do not email if so.';
+
 export const LABEL_WORDS: Record<InboxLabel, string> = {
   interested: 'interested',
   question: 'has a question',
@@ -123,7 +125,8 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
   if (!thread) return 'dropped';
   const contact = thread.contactId === null ? null : store.getContact(thread.contactId);
   const names = [contact?.name ?? '', mail.fromName ?? ''].filter(Boolean);
-  const cleanText = cleanIncomingText(mail.text, names);
+  const ourTexts = threadMessages(store, thread.id).filter((m) => m.direction === 'out').map((m) => m.text);
+  const cleanText = cleanIncomingText(mail.text, names, ourTexts);
   const auto = autoReplyKind(mail.headers, mail.subject);
 
   let label: InboxLabel;
@@ -131,6 +134,8 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
   let needsReply: boolean;
   let triageBy: 'claude' | 'rules' = 'rules';
   let suggestion = null;
+  // The stop words matched but Claude read the reply differently: a person decides (one tap).
+  let maybeStop = false;
   if (auto) {
     label = auto;
     summary = ruleSummary(auto);
@@ -141,10 +146,14 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
       { cfg: rt.cfg, store, llm: rt.llm, budget, now: rt.now() },
     );
     if (result.aiError) claudeFailing(rt, result.aiError);
-    // The rule always wins: a request to stop is honoured even if Claude read it differently.
-    label = isUnsubscribeRequest(cleanText) ? 'unsubscribe_request' : result.label;
-    summary = label === result.label ? result.summary : ruleSummary(label);
-    needsReply = label === 'unsubscribe_request' ? false : result.needsReply;
+    const ruleStop = isUnsubscribeRequest(cleanText);
+    // Without Claude the rule decides. With Claude, both must agree before anyone is stopped for
+    // good: "please don't unsubscribe me" matches the words but is no request to stop.
+    const claudeRead = result.by === 'claude' && result.aiError === null;
+    maybeStop = ruleStop && claudeRead && result.label !== 'unsubscribe_request';
+    label = ruleStop && !maybeStop ? 'unsubscribe_request' : result.label;
+    summary = maybeStop ? `${MAYBE_STOP} ${result.summary}` : label === result.label ? result.summary : ruleSummary(label);
+    needsReply = label === 'unsubscribe_request' ? false : result.needsReply || maybeStop;
     triageBy = result.by;
     suggestion = needsReply ? result.suggestion : null;
   }
@@ -174,15 +183,22 @@ export async function ingest(rt: Runtime, raw: RawMail, budget: RunBudget | null
   const personWaiting = auto !== null && thread.needsReply && thread.label !== null && thread.label !== 'out_of_office' && thread.label !== 'auto_reply_or_bounce';
   if (personWaiting) updateThread(store, thread.id, { unread: true });
   else updateThread(store, thread.id, { label, summary, needsReply, unread: true, done: false, ...(needsReply ? { suggestion } : {}) });
-  const who = firstNameOf(contact?.name ?? mail.fromName ?? null);
-  if (label === 'unsubscribe_request') stopEmails(rt, thread.contactEmail, contact?.id ?? null, thread.id, who);
+  // The person who wrote, who may be someone in copy rather than the thread's contact.
+  const sender = (mail.fromEmail ?? thread.contactEmail).toLowerCase();
+  const senderContact = sender === thread.contactEmail.toLowerCase() ? contact : store.getContactByEmail(sender);
+  const who = firstNameOf(senderContact?.name ?? mail.fromName ?? null);
+  if (label === 'unsubscribe_request') stopEmails(rt, sender, senderContact?.id ?? null, thread.id, who);
   if (!auto) {
     publishUpdate(store, {
       kind: 'reply.received',
       // "Reply from Meera: interested"; a reply with no clearer label is just "Reply from Meera".
-      title: label === 'other' ? `Reply from ${who ?? 'a contact'}` : `Reply from ${who ?? 'a contact'}: ${LABEL_WORDS[label]}`,
+      title: maybeStop
+        ? `Reply from ${who ?? 'a contact'}: may be asking to stop emails`
+        : label === 'other'
+          ? `Reply from ${who ?? 'a contact'}`
+          : `Reply from ${who ?? 'a contact'}: ${LABEL_WORDS[label]}`,
       body: summary,
-      tone: label === 'interested' || label === 'wants_call' ? 'good' : label === 'question' ? 'attention' : 'neutral',
+      tone: maybeStop ? 'attention' : label === 'interested' || label === 'wants_call' ? 'good' : label === 'question' ? 'attention' : 'neutral',
       href: `/inbox/${thread.id}`,
       threadId: thread.id,
       contactId: contact?.id ?? null,
@@ -269,7 +285,7 @@ export function siteFacts(store: Store, campaignId: number | null): SiteFact[] {
   return facts.slice(0, 30);
 }
 
-/** §8: at once, never undone automatically. */
+/** §8: at once, never undone automatically. Applies to the sender, never to others in the thread. */
 function stopEmails(rt: Runtime, email: string, contactId: number | null, threadId: number, who: string | null): void {
   const { store } = rt;
   store.tx(() => {

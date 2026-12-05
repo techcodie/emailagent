@@ -96,6 +96,37 @@ describe('fetching the mailbox', () => {
     expect(update.title).toBe('Meera asked to stop emails. Added to Do not email.');
   });
 
+  it('never reads our own quoted footer as a request to stop', async () => {
+    const { rt, mailbox, meera } = inboxSetup();
+    const quoted = [
+      'Sounds good, tell me more.',
+      '',
+      '---- On Mon, 07 Dec 2026 10:00:00 +0530 Example Platform wrote ----',
+      '',
+      'Our fabric library now has 1,200 swatches.',
+      'Unsubscribe with one click: https://agent.example.com/u/abcdefghijklmnopqrstuvwxyz.0123456789',
+    ].join('\n');
+    mailbox.deliver(rawReply({ text: quoted }), NOW);
+    await checkMailboxNow(rt);
+    expect(rt.store.isSuppressed('meera@example.net')).toBe(false);
+    expect(rt.store.getConsent(meera)?.status).toBe('granted');
+    expect(listThreads(rt, { filter: 'all' }).items[0]).toMatchObject({ label: 'interested', needsReply: true });
+  });
+
+  it('stops the person who asked, not the contact they replied in copy of', async () => {
+    const { rt, mailbox, meera } = inboxSetup();
+    const raj = rt.store.upsertContact({ email: 'raj@example.net', name: 'Raj Mehta', segment: 'fashion' }).id;
+    rt.store.setConsent(raj, { status: 'granted', method: 'form', consentedAt: '2026-11-01T04:30:00Z', proof: 'form' });
+    mailbox.deliver(rawReply({ from: 'Raj Mehta <raj@example.net>', text: 'Please take me off this, thanks.' }), NOW);
+    await checkMailboxNow(rt);
+    expect(rt.store.isSuppressed('raj@example.net')).toBe(true);
+    expect(rt.store.getConsent(raj)?.status).toBe('withdrawn');
+    expect(rt.store.isSuppressed('meera@example.net')).toBe(false);
+    expect(rt.store.getConsent(meera)?.status).toBe('granted');
+    const update = rt.store.db.prepare("SELECT title FROM updates WHERE kind = 'contact.do_not_email'").get() as { title: string };
+    expect(update.title).toBe('Raj asked to stop emails. Added to Do not email.');
+  });
+
   it('labels out-of-office replies without asking for an answer', async () => {
     const { rt, mailbox } = inboxSetup();
     mailbox.deliver(rawReply({ subject: 'Automatic reply: Find any fabric', text: 'I am away until Monday.', headers: { 'Auto-Submitted': 'auto-replied' } }), NOW);

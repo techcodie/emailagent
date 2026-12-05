@@ -7,8 +7,16 @@ import type { InboxLabel } from '../api/contract.js';
 export const UNSUBSCRIBE_RE =
   /\b(unsubscribe|remove me|take me off|stop (emailing|sending|contacting)|opt[- ]?out|(please )?(do not|don't|dont) (email|contact|mail) me)\b/i;
 
+/** Look like a stop request but are not: "please don't unsubscribe me", "remove me from the CC". */
+const NOT_A_STOP = [
+  /\b(?:don't|do not|dont|never|not|won't|will not)\s+(?:want to\s+|need to\s+|please\s+)?(?:unsubscribe|remove me|take me off|opt[- ]?out)\b/gi,
+  /\b(?:remove|take) me (?:off|from) (?:the |this |that )?(?:cc|bcc|copy|thread|chain|loop|conversation|meeting|call|invite)\b/gi,
+];
+
 export function isUnsubscribeRequest(cleanText: string): boolean {
-  return UNSUBSCRIBE_RE.test(cleanText.replace(/[’‘]/g, "'"));
+  let text = cleanText.replace(/[’‘]/g, "'");
+  for (const re of NOT_A_STOP) text = text.replace(re, ' ');
+  return UNSUBSCRIBE_RE.test(text);
 }
 
 /** Out-of-office and other machine replies (RFC 3834 and the usual vendor headers). */
