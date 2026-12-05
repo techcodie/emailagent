@@ -81,6 +81,10 @@
 .thread-who h2 { font-size: var(--t4); line-height: 1.25; }
 .thread-sub { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--t1); margin-top: 2px; min-width: 0; }
 .thread-tools { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.thread-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s2); }
+.thread-more { position: relative; }
+.thread-more-menu { top: calc(100% + 6px); right: 0; min-width: 200px; }
+.menu-item-danger, .menu-item-danger .icon { color: var(--problem-text); }
 
 .thread-summary {
   border: 1px solid var(--border); border-radius: var(--r2);
@@ -91,11 +95,25 @@
 .thread-summary p { font-size: var(--t3); line-height: 1.4; color: var(--text); }
 .summary-interested, .summary-wants_call { border-color: color-mix(in srgb, var(--good) 35%, var(--border)); }
 .summary-unsubscribe_request { border-color: color-mix(in srgb, var(--attention) 40%, var(--border)); }
-.needs-reply { font-size: var(--t1); font-weight: var(--w-semibold); color: var(--attention-text); }
 
 .thread-subject { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--t2); }
 
 .thread-messages { display: flex; flex-direction: column; gap: var(--s3); }
+/* Our weekly email as one quiet line; tapping it opens the whole email. */
+.msg-sent-line {
+  display: flex; align-items: center; gap: var(--s2);
+  width: 100%; min-height: 44px; padding: 8px var(--s3);
+  border: 1px dashed var(--border-strong); border-radius: var(--r2);
+  background: transparent; color: var(--text-2); font: inherit; font-size: var(--t1); text-align: left;
+  cursor: pointer;
+}
+.msg-sent-line:hover { background: var(--surface-hover); }
+.msg-sent-line:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.msg-sent-line .icon { flex: none; color: var(--text-3); }
+.msg-sent-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-sent-subject { color: var(--text); font-weight: var(--w-medium); }
+.msg-sent-line .msg-time { flex: none; }
+.msg-subject { font-weight: var(--w-semibold); font-size: var(--t2); margin: 0 0 var(--s2); color: var(--text); }
 .msg {
   border: 1px solid var(--border); border-radius: var(--r3);
   padding: var(--s3) var(--s4);
@@ -152,8 +170,8 @@
   .inbox-list-head { position: static; padding: 0 0 var(--s3); background: transparent; border-bottom: 0; }
   .inbox-rows { padding: 0; }
   .msg { max-width: 100%; }
-  .thread-tools { width: 100%; }
-  .thread-tools .btn { flex: 1 1 auto; justify-content: center; }
+  .thread-tools { width: 100%; flex-wrap: nowrap; }
+  .thread-tools > .btn { flex: 1 1 auto; justify-content: center; }
   .reply-sent { flex-wrap: wrap; }
   .reply { padding: var(--s3); }
   .reply-actions .btn-primary { flex: 1 1 auto; }

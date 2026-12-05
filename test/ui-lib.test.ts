@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, buildRequestPath, createApiClient, queryString } from '../ui/lib/api.js';
 import { brandPalette, contrast, DARK_SURFACE, LIGHT_SURFACE, mixOver, parseHex } from '../ui/lib/colour.js';
-import { formatDate, formatDateTime, formatNumber, formatPercent, formatRelative, formatRupees, initials } from '../ui/lib/format.js';
+import { badgeCount, formatDate, formatDateTime, formatNumber, formatPercent, formatRelative, formatRupees, initials, shortenLinks } from '../ui/lib/format.js';
 import { fillPattern, matchPattern, matchRoute, safeNextPath } from '../ui/lib/route-match.js';
 
 describe('route matching', () => {
@@ -170,5 +170,21 @@ describe('brand colour', () => {
     expect(brandPalette('#5B4CDB')).toMatchObject({ fill: '#5B4CDB', onFill: '#FFFFFF' });
     expect(brandPalette('#FFD700').onFill).toBe('#111111');
     expect(brandPalette('not a colour').brand).toBe('#5B4CDB');
+  });
+});
+
+describe('badge counts and links in our own emails', () => {
+  it('keeps the bell count small: 0 to 9 as they are, anything more as "9+"', () => {
+    expect(badgeCount(0)).toBe('0');
+    expect(badgeCount(3)).toBe('3');
+    expect(badgeCount(9)).toBe('9');
+    expect(badgeCount(10)).toBe('9+');
+    expect(badgeCount(34)).toBe('9+');
+  });
+
+  it('shows a tracked address as the site it belongs to', () => {
+    expect(shortenLinks('Open the fabric library: https://agent.example.com/c/token-xyz')).toBe('Open the fabric library: (link to agent.example.com)');
+    expect(shortenLinks('See https://www.example.com/a?b=1 and http://x.test/y.')).toBe('See (link to example.com) and (link to x.test).');
+    expect(shortenLinks('No links here.')).toBe('No links here.');
   });
 });

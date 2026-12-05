@@ -5,7 +5,7 @@
 import { useState } from 'preact/hooks';
 import type { ThreadMessage } from '../../../src/api/contract.js';
 import { Button, Icon, LabelChip } from '../../components/index.js';
-import { formatDateTime } from '../../lib/format.js';
+import { formatDate, formatDateTime, shortenLinks } from '../../lib/format.js';
 
 const QUOTE_START = /^(On .{0,300}wrote:\s*$|-{2,}\s*Original Message|-{2,}\s*Forwarded message|>)/i;
 
@@ -22,20 +22,38 @@ export function Message(props: { m: ThreadMessage; companyName: string }) {
   const [formatted, setFormatted] = useState(false);
   const [images, setImages] = useState(false);
   const [showQuoted, setShowQuoted] = useState(false);
-  const { body, quoted } = m.direction === 'in' ? splitQuoted(m.text) : { body: m.text, quoted: '' };
+  const weekly = m.direction === 'out' && m.kind === 'campaign';
+  // Our weekly email is one line until tapped, so the customer's reply and the answer come first.
+  const [open, setOpen] = useState(!weekly);
+  const { body, quoted } = m.direction === 'in' ? splitQuoted(m.text) : { body: shortenLinks(m.text), quoted: '' };
   const ours = m.direction === 'out';
-  const who = ours ? (m.kind === 'campaign' ? `${props.companyName} · weekly email` : `${m.sentBy ?? props.companyName} · reply`) : (m.fromName ?? m.fromEmail);
+  const who = ours ? (weekly ? `${props.companyName} · weekly email` : `${m.sentBy ?? props.companyName} · reply`) : (m.fromName ?? m.fromEmail);
+  if (weekly && !open) {
+    return (
+      <button type="button" class="msg-sent-line" aria-expanded={false} onClick={() => setOpen(true)}>
+        <Icon name="mail" size="sm" />
+        <span class="msg-sent-text">
+          You sent <span class="msg-sent-subject">{m.subject}</span>
+        </span>
+        <time class="msg-time" dateTime={m.at}>
+          {formatDate(m.at)}
+        </time>
+        <Icon name="chevron-down" size="sm" />
+      </button>
+    );
+  }
   return (
     <article class={`msg ${ours ? 'msg-ours' : 'msg-theirs'} ${m.kind === 'auto' ? 'msg-auto' : ''}`} aria-label={`${ours ? 'Sent' : 'From'} ${who}`}>
       <header class="msg-head">
         <span class="msg-who">
-          {ours && <Icon name={m.kind === 'campaign' ? 'mail' : 'reply'} size="sm" />}
+          {ours && <Icon name={weekly ? 'mail' : 'reply'} size="sm" />}
           <span class="truncate">{who}</span>
         </span>
         <time class="msg-time" dateTime={m.at}>
           {formatDateTime(m.at)}
         </time>
       </header>
+      {weekly && <p class="msg-subject">{m.subject}</p>}
       {!ours && m.label && m.kind === 'auto' && (
         <div class="msg-label">
           <LabelChip label={m.label} />
@@ -56,6 +74,13 @@ export function Message(props: { m: ThreadMessage; companyName: string }) {
           <div class="msg-text">{body}</div>
           {quoted && showQuoted && <div class="msg-quoted">{quoted}</div>}
         </>
+      )}
+      {weekly && (
+        <footer class="msg-actions">
+          <Button size="sm" variant="quiet" icon="chevron-down" class="msg-hide" aria-expanded={true} onClick={() => setOpen(false)}>
+            Hide our email
+          </Button>
+        </footer>
       )}
       {!ours && (m.htmlUrl || quoted) && (
         <footer class="msg-actions">

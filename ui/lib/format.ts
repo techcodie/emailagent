@@ -118,3 +118,23 @@ export function initials(name: string | null | undefined): string {
 export function count(n: number, word: string, pluralWord = `${word}s`): string {
   return `${formatNumber(n)} ${n === 1 ? word : pluralWord}`;
 }
+
+/** A count on a badge stays small and calm: anything over 9 reads "9+". */
+export function badgeCount(n: number): string {
+  return n > 9 ? '9+' : String(Math.max(0, Math.floor(n)));
+}
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/g;
+
+/** Long tracked addresses in our own emails read as "(link to example.com)" in the app. */
+export function shortenLinks(text: string): string {
+  return text.replace(URL_IN_TEXT, (match) => {
+    const trail = /[.,;:!?)]+$/.exec(match)?.[0] ?? '';
+    const url = match.slice(0, match.length - trail.length);
+    try {
+      return `(link to ${new URL(url).hostname.replace(/^www\./, '')})${trail}`;
+    } catch {
+      return `(link)${trail}`;
+    }
+  });
+}

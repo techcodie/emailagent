@@ -1,7 +1,7 @@
 /** The right pane: who it is, the summary, every message in order and the answer. */
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ContactStanding, ThreadDetail } from '../../../src/api/contract.js';
-import { Avatar, Banner, Button, Chip, ConfirmDialog, Icon, LabelChip, Skeleton, useToast } from '../../components/index.js';
+import { Avatar, Banner, Button, Chip, ConfirmDialog, Icon, LabelChip, Skeleton, useFocusTrap, useToast } from '../../components/index.js';
 import { api, errorMessage } from '../../lib/api.js';
 import { Link } from '../../lib/router.js';
 import { useCan, useSession } from '../../lib/session.js';
@@ -52,6 +52,9 @@ export function ThreadView(props: {
   const t = detail.thread;
   const who = t.contactName ?? t.contactEmail;
   const standing = detail.contact ? STANDING[detail.contact.standing] : t.doNotEmail ? STANDING.do_not_email : null;
+  // The weekly email's one-line "You sent …" row already names the subject.
+  const hasWeekly = detail.messages.some((m) => m.direction === 'out' && m.kind === 'campaign');
+  const needsReply = t.needsReply && !t.done;
 
   const toggleDone = async () => {
     setBusyDone(true);
@@ -79,8 +82,14 @@ export function ThreadView(props: {
           </h2>
           <div class="thread-sub">
             <span class="truncate">{t.contactEmail}</span>
-            {standing && <Chip tone={standing.tone}>{standing.text}</Chip>}
           </div>
+          {(t.label || needsReply || standing) && (
+            <div class="thread-chips">
+              {t.label && <LabelChip label={t.label} />}
+              {needsReply && <Chip tone="attention">Needs a reply</Chip>}
+              {standing && <Chip tone={standing.tone}>{standing.text}</Chip>}
+            </div>
+          )}
         </div>
         <div class="thread-tools">
           {t.contactId !== null && (
@@ -93,28 +102,22 @@ export function ThreadView(props: {
               {t.done ? 'Not done' : 'Mark done'}
             </Button>
           )}
-          {canAct && !t.doNotEmail && (
-            <Button size="sm" variant="quiet" icon="ban" onClick={() => setConfirmDne(true)}>
-              Do not email
-            </Button>
-          )}
+          {canAct && !t.doNotEmail && <MoreMenu onDoNotEmail={() => setConfirmDne(true)} />}
         </div>
       </header>
 
-      {(t.summary || t.label) && (
+      {t.summary && (
         <div class={`thread-summary ${t.label ? `summary-${t.label}` : ''}`}>
-          <div class="row">
-            {t.label && <LabelChip label={t.label} />}
-            {t.needsReply && !t.done && <span class="needs-reply">Needs a reply</span>}
-          </div>
-          {t.summary && <p>{t.summary}</p>}
+          <p>{t.summary}</p>
         </div>
       )}
 
-      <div class="thread-subject">
-        <Icon name="mail" size="sm" />
-        <span>{t.subject}</span>
-      </div>
+      {!hasWeekly && (
+        <div class="thread-subject">
+          <Icon name="mail" size="sm" />
+          <span>{t.subject}</span>
+        </div>
+      )}
 
       <div class="thread-messages">
         {detail.messages.map((m) => (
@@ -144,5 +147,47 @@ export function ThreadView(props: {
         />
       )}
     </section>
+  );
+}
+
+/** "More" next to Open contact and Mark done; holds the rarely used Do not email. */
+function MoreMenu(props: { onDoNotEmail: () => void }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  return (
+    <div class="thread-more" ref={wrapRef}>
+      <Button size="sm" variant="secondary" icon="more" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <MorePopover
+          wrapRef={wrapRef}
+          onClose={() => setOpen(false)}
+          onDoNotEmail={() => {
+            setOpen(false);
+            props.onDoNotEmail();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function MorePopover(props: { wrapRef: { current: HTMLDivElement | null }; onClose: () => void; onDoNotEmail: () => void }) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(menuRef, props.onClose);
+  useEffect(() => {
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (props.wrapRef.current && target && !props.wrapRef.current.contains(target)) props.onClose();
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [props]);
+  return (
+    <div ref={menuRef} class="popover menu thread-more-menu" role="menu" aria-label="More actions">
+      <button type="button" role="menuitem" class="menu-item menu-item-danger" onClick={props.onDoNotEmail}>
+        <Icon name="ban" />
+        Do not email
+      </button>
+    </div>
   );
 }
