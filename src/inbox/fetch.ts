@@ -12,7 +12,7 @@ import { publishUpdate } from '../updates/publish.js';
 import { log } from '../util/log.js';
 import { applyDeliveryReport, readDeliveryReport } from './bounces.js';
 import { cleanIncomingText } from './clean.js';
-import type { Mailbox, RawMail } from './mailbox.js';
+import { MailboxError, type Mailbox, type RawMail } from './mailbox.js';
 import { matchIncoming, type MailMatch } from './match.js';
 import { parseMail, type ParsedIncoming } from './parse.js';
 import { autoReplyKind, isUnsubscribeRequest, ruleSummary } from './rules.js';
@@ -20,6 +20,22 @@ import { createThread, findCampaignThread, getThreadRow, insertMessage, messageE
 import { triageReply, type SiteFact } from './triage.js';
 
 export const FIRST_RUN_DAYS = 14;
+const AUTH_FAILURES = 'imap_auth_failures';
+
+/**
+ * Minutes the 2-minute job waits after the mail server refused the password: 30 after the first
+ * refusal, then 60. Providers lock an account after many failed sign-ins, and it is usually the
+ * account the weekly email is sent from. "Check now" and saving the email account try at once.
+ */
+export function authBackoffMinutes(store: Store): number {
+  const refused = Number(store.getMeta(AUTH_FAILURES) ?? '0');
+  return refused === 0 ? 0 : refused === 1 ? 30 : 60;
+}
+
+/** Called when the email account settings are saved: the new password is tried at once. */
+export function clearAuthBackoff(store: Store): void {
+  store.deleteMeta(AUTH_FAILURES);
+}
 export const MAX_PER_RUN = 200;
 const BATCH = 25;
 const OPEN_THREAD_DAYS = 30;
@@ -55,11 +71,24 @@ export async function runFetch(rt: Runtime, mailbox: Mailbox): Promise<FetchResu
   try {
     await mailbox.connect();
     let cursor = await startUid(store, mailbox, now);
+    const validity = mailbox.uidValidity();
+    let connected = true;
     const budget = rt.llm ? new RunBudget(rt.cfg.llm.runBudgetInr, rt.cfg.llm.usdInr) : null;
     let processed = 0;
     // Small batches keep memory low on a small server, even when many large emails arrive at once.
     while (cursor !== null && processed < MAX_PER_RUN) {
-      const batch = await mailbox.fetchSince(cursor, Math.min(BATCH, MAX_PER_RUN - processed));
+      if (!connected) {
+        await mailbox.connect();
+        connected = true;
+        // The folder was renumbered meanwhile: the next run starts again from 14 days.
+        if (mailbox.uidValidity() !== validity) break;
+      }
+      const want = Math.min(BATCH, MAX_PER_RUN - processed);
+      const batch = await mailbox.fetchSince(cursor, want);
+      // Claude may take minutes over a batch, and an IMAP connection with nothing to do meanwhile
+      // times out. So the batch is read first and the mailbox closed while it is sorted.
+      await mailbox.close();
+      connected = false;
       if (batch.length === 0) break;
       for (const raw of batch) {
         const outcome = await ingestSafely(rt, raw, budget);
@@ -69,6 +98,8 @@ export async function runFetch(rt: Runtime, mailbox: Mailbox): Promise<FetchResu
         cursor = Math.max(cursor, raw.uid);
         processed += 1;
       }
+      // A short batch was the last one: no need to sign in again only to find nothing.
+      if (batch.length < want) break;
     }
     recordSuccess(rt);
     return result;
@@ -321,6 +352,7 @@ function recordSuccess(rt: Runtime): void {
   const failures = Number(store.getMeta('imap_failures') ?? '0');
   store.setMeta('imap_last_ok_at', rt.now().toISOString());
   store.setMeta('imap_failures', '0');
+  store.deleteMeta(AUTH_FAILURES);
   store.deleteMeta('imap_last_error');
   if (failures >= FAILING_AFTER) {
     publishUpdate(store, {
@@ -339,6 +371,9 @@ function recordFailure(rt: Runtime, err: unknown): void {
   store.setMeta('imap_failures', String(failures));
   const message = err instanceof Error && err.name === 'MailboxError' ? err.message : 'The inbox could not be read just now.';
   store.setMeta('imap_last_error', message);
+  // A refused password is counted apart: the 2-minute job then backs off (see authBackoffMinutes).
+  if (err instanceof MailboxError && err.auth) store.setMeta(AUTH_FAILURES, String(Number(store.getMeta(AUTH_FAILURES) ?? '0') + 1));
+  else store.deleteMeta(AUTH_FAILURES);
   log.warn('inbox fetch failed', { failures });
   if (failures >= FAILING_AFTER) {
     publishUpdate(store, {

@@ -9,6 +9,7 @@ import type { AuthUser } from '../../auth/types.js';
 import { getUserByEmail, getUserRow, issueInvite, insertUser, listUsers, setUserActive, toUserView } from '../../auth/users.js';
 import { isEmail } from '../../config.js';
 import { removeDemo } from '../../demo/index.js';
+import { clearAuthBackoff } from '../../inbox/fetch.js';
 import type { Runtime } from '../../runtime.js';
 import { settingsView, settingsViewFor } from '../../settings/views.js';
 import { MAIL_PRESETS } from '../../setup/mail-presets.js';
@@ -115,6 +116,7 @@ export const settingsPlugin: ApiPlugin = (_app, ctx) => {
 
   ctx.route('PUT /api/settings/email', 'owner', async (req) => {
     saveSection(rt, await emailValues(rt, parseBody(emailSchema, req.body)), actorOf(req), 'email account');
+    clearAuthBackoff(rt.store);
     return view();
   });
   ctx.route(

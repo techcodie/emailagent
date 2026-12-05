@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { MailboxError } from '../src/inbox/mailbox.js';
+import { inboxFetchJob } from '../src/jobs/inbox-fetch.js';
 import { checkMailboxNow, getThread, listThreads, mailboxStatus, setMailboxFactory } from '../src/inbox/service.js';
 import { NOW, inboxSetup, rawReply } from './helpers/inbox.js';
 
@@ -60,6 +61,35 @@ describe('fetching the mailbox', () => {
     await checkMailboxNow(rt);
     expect(mailboxStatus(rt)).toMatchObject({ failing: false, connected: true, message: null });
     expect(count(rt, "SELECT COUNT(*) AS n FROM updates WHERE kind = 'inbox.recovered'")).toBe(1);
+  });
+
+  it('backs off after the mail server refuses the password, while Check now still tries', async () => {
+    const { rt, mailbox } = inboxSetup();
+    mailbox.failWith = new MailboxError('The mail password was refused.', true);
+    await inboxFetchJob.run(rt);
+    expect(mailbox.connects).toBe(1);
+    await inboxFetchJob.run(rt);
+    expect(mailbox.connects).toBe(1);
+    await checkMailboxNow(rt);
+    expect(mailbox.connects).toBe(2);
+    // Two refusals: the job waits an hour.
+    rt.store.setMeta('imap_last_check_at', new Date(NOW.getTime() - 31 * 60_000).toISOString());
+    await inboxFetchJob.run(rt);
+    expect(mailbox.connects).toBe(2);
+    rt.store.setMeta('imap_last_check_at', new Date(NOW.getTime() - 61 * 60_000).toISOString());
+    mailbox.failWith = null;
+    await inboxFetchJob.run(rt);
+    expect(mailbox.connects).toBe(3);
+    expect(rt.store.getMeta('imap_auth_failures')).toBeNull();
+  });
+
+  it('closes the mailbox while a batch is sorted and opens it again for the next batch', async () => {
+    const { rt, mailbox } = inboxSetup();
+    for (let i = 0; i < 30; i += 1) mailbox.deliver(rawReply({ text: `Question ${i}?` }), NOW);
+    const r = await checkMailboxNow(rt);
+    expect(r.newMessages).toBe(30);
+    expect(mailbox.connects).toBe(2);
+    expect(mailbox.closed).toBeGreaterThanOrEqual(2);
   });
 
   it('threads a reply under our weekly email and publishes an update', async () => {
