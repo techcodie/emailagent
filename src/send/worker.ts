@@ -7,6 +7,7 @@ import type { Campaign, CampaignStatus, Recipient, Transport, TransportError } f
 import { contentHash } from '../util/crypto.js';
 import { log } from '../util/log.js';
 import { addMinutes, formatLocal, localDay, nextCronRun } from '../util/time.js';
+import { footerProblem } from './footer-check.js';
 import { bareMessageId, isUnknownUser, toTransportError } from './transport.js';
 
 export interface WorkerDeps {
@@ -207,6 +208,12 @@ async function runCampaign(tick: Tick, start: Campaign): Promise<CampaignReport>
     const reason = 'The email content no longer matches the approved version';
     await pauseCampaign(tick, start.id, reason, 'system');
     return end(reason);
+  }
+  // The law asks for a real postal address and privacy contact in every email.
+  const footer = footerProblem(tick.cfg);
+  if (footer) {
+    await pauseCampaign(tick, start.id, footer, 'system');
+    return end(footer);
   }
   if (start.status === 'approved') {
     if (!tick.store.transition(start.id, ['approved'], 'sending')) return end('The campaign changed status before sending started');

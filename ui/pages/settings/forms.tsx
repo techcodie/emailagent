@@ -132,6 +132,8 @@ export function CompanyForm(props: {
     if (start.postalAddress === 'Address not set yet') start.postalAddress = '';
     if (start.description === 'a company in India') start.description = '';
     if (start.website === 'https://www.example.com/') start.website = '';
+    // Every email's footer prints it, so a made-up address must never look filled in.
+    if (/@example\.(com|net|org)$/i.test(start.privacyEmail)) start.privacyEmail = '';
   }
   const [form, setForm] = useState<CompanySettingsInput>(start);
   const saving = useSaving();
