@@ -1,35 +1,34 @@
 # Outreach: your weekly feature email, done for you
 
-Once a week this app writes one short email about one feature of your platform, using only facts from your own website. You read it and press **Approve**. Then it sends it, carefully and in small batches, only to people who said yes to these emails. Replies come into the app, each with a suggested answer, so you never need your mail app for this work.
+1. Once a week it writes one short email about one feature of your business, using only facts from your own website.
+2. Nothing goes out until you, or someone you choose, press **Approve**.
+3. Then it sends carefully, in small waves, only to people who agreed to hear from you, and it stops by itself if something looks wrong.
+4. Replies arrive in the app's **Inbox**, each with a suggested answer, so you never need your mail app for this work.
+5. **Home** shows every update from start to finish, your phone gets a notification when something needs you, and you can ask Claude about all of it.
 
-It runs on your phone and your computer, and you can also talk to it from Claude: "What happened with this week's email?" or "Show me replies that need an answer".
+<table>
+<tr>
+<td width="62%"><img src="docs/screenshots/home-desktop-light.png" alt="Home on a computer: this week's email, the next step, numbers and everything that happened"></td>
+<td><img src="docs/screenshots/inbox-phone-dark.png" alt="The Inbox on a phone: replies with a label and a suggested answer" width="260"></td>
+</tr>
+</table>
 
-![Home on a computer: this week's email, the next step, numbers and everything that happened](docs/screenshots/home-desktop-light.png)
+## Start here
 
-## What it does for you
+| I want to | Read |
+|---|---|
+| Try it on my own computer (about 10 minutes, nothing is sent) | [Run it on your own computer](docs/SETUP.md#run-it-on-your-own-computer) |
+| Give it its own web address, for real emails | [Put it on a server](docs/SETUP.md#put-it-on-a-server) |
+| Ask Claude about my emails and replies | [Connect Claude](docs/CONNECT-CLAUDE.md) |
+| Send from my Gmail, Zoho, Outlook or other mailbox | [Set up your mailbox](docs/MAIL-PROVIDERS.md) |
+| Know what to do each week | [Everyday use](docs/SETUP.md#everyday-use) |
+| Fix something that is not working | [When something goes wrong](docs/SETUP.md#when-something-goes-wrong) |
 
-- **Writes the weekly email.** It picks a feature, reads that page on your website, and writes a short, friendly email with one picture and one link. Every sentence must rest on words from your own page, so it never makes things up.
-- **Waits for your OK.** Nothing goes out until you, or a person you choose, press Approve. Your OK covers exactly the version you read.
-- **Sends safely.** A small first batch, then the rest, and it stops by itself if too many emails bounce or someone complains.
-- **Brings the replies to you.** Each reply is labelled (interested, question, wants a call, not interested and so on), summed up in one line, and given a suggested answer you can change. Nothing is sent until you press Send.
-- **Keeps people's wishes.** Anyone who unsubscribes, or writes "please remove me", is never emailed again.
-- **Shows everything in one place.** Home shows where this week's email stands, your numbers, and a timeline of everything that happened. The bell, and notifications on your phone, tell you when something needs you.
+The whole path, from nothing to your first weekly email approved, is in [docs/SETUP.md](docs/SETUP.md), with the setup screen by screen, inviting your team, the phone app and a handover checklist.
 
-## Start in three steps
-
-You need a computer with Node 22.12 or later. There is nothing to edit first.
-
-1. In this folder, type `npm install`
-2. Then type `npm start`
-3. Open the address it shows, usually <http://localhost:8787>
-
-The first screen walks you through the setup in a few minutes: your account, your company, your email account, Claude, who approves, when to send, your contacts and your features. You can skip a step and come back to it later in Settings.
-
-Just want to see it first? Choose **Look around with demo data**. It fills the app with an invented costume platform: emails, replies, contacts and numbers. Nothing is really sent. **Remove demo data** clears it again.
+**Just want to look first?** Start the app ([three commands](docs/SETUP.md#run-it-on-your-own-computer)) and choose **Look around with demo data**. It fills the app with a made-up company: emails, replies, contacts and numbers. Nothing is ever sent, and **Remove demo data** clears it again.
 
 ![The first screen: set up your company, or look around with demo data](docs/screenshots/setup-welcome-desktop-light.png)
-
-On a server, the same app runs with one command and gets its own https address (see [On a server](#on-a-server) below).
 
 ## What you see
 
@@ -81,26 +80,11 @@ Pictures of each screen, on a computer and a phone, in light and dark, are in [d
 
 ## Use it from Claude
 
-You can connect the app to Claude once and then ask it things from Claude on the web, the desktop app or your phone. In Claude: **Customize → Connectors → + Add → Add custom connector**, paste your app's address ending in `/mcp`, sign in, and press **Allow**. The app's **Connect to Claude** page shows the address with a Copy button and the three steps with pictures.
+You can connect the app to Claude once and then ask it things from Claude on the web, the desktop app or your phone. In Claude: **Customize → Connectors → Add → Add custom connector**, paste your app's address ending in `/mcp`, sign in, and press **Allow**. The app's **Connect to Claude** page shows the address with a Copy button and the three steps with pictures.
 
 ![Connect to Claude: the address with a Copy button and three steps](docs/screenshots/connect-to-claude-desktop-light.png)
 
 Claude can tell you what happened, show replies, draft and (when you say so) send an answer, add a contact who agreed, or pause sending. Approving a weekly email, switching sending back on and changing settings stay in the app. The full guide is in [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md).
-
-## What it needs to go live
-
-Trying it on a laptop needs nothing more. For real emails you need:
-
-1. **A small server with a web address**, for example `outreach.your-company.com`. About ₹1,100 a month. With Docker it is one command, and the https certificate comes by itself. Claude on your phone needs this public address too.
-2. **An email account to send from.** Your Google Workspace, Zoho or hosting mailbox works for a small list. For a bigger list, Amazon SES (Mumbai) is cheaper and safer, with your normal mailbox for the replies.
-3. **Your sending domain set up**: three small records at your domain provider (SPF, DKIM and DMARC), so Gmail and Outlook trust your emails.
-4. **A Claude key** from the Anthropic Console, so Claude writes the drafts and suggested answers. Without one, the app still works: it builds emails from sentences on your page and labels replies with simple rules.
-5. **Your contacts who said yes**, with a note of how and when they agreed. Everyone else is kept, but never emailed.
-6. **Your feature pages and pictures** you own or have a licence for.
-7. **A daily backup** of the data folder.
-8. **A lawyer's look** at the footer and the consent wording before the first real send.
-
-Every step is in [docs/SETUP.md](docs/SETUP.md). The consent rules are in [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 ## Safety rules
 
@@ -140,8 +124,9 @@ Node 22, TypeScript (strict, ESM), Fastify 5, SQLite through better-sqlite3, zod
 On a small VPS with Docker, point your domain at it, then:
 
 ```sh
-DOMAIN=outreach.example.com docker compose up -d
-docker compose logs app    # shows the one-time setup code
+echo "DOMAIN=outreach.example.com" > .env          # docker compose reads DOMAIN from here for every command
+docker compose up -d
+docker compose exec app cat /data/setup-code.txt   # the one-time setup code
 ```
 
 Caddy gets and renews the https certificate. Everything the app keeps is in one Docker volume (`data`). `GET /health` answers `{"ok":true}` and the container has a health check. Steps, mailboxes, backups and updating: [docs/SETUP.md](docs/SETUP.md).
@@ -260,8 +245,9 @@ npm run build       # server to dist/, app to dist/ui
 
 ## The guides
 
-- [docs/SETUP.md](docs/SETUP.md): a server, your domain, https, mailboxes per provider, Amazon SES, backups and the first-send checklist.
-- [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md): Claude on the web, desktop and phone, Claude Code, and the local stdio server.
+- [docs/SETUP.md](docs/SETUP.md): your own computer, a server with Docker, the setup screen by screen, the team, the phone app, everyday use, a handover checklist, problems and fixes; then the sending domain, Amazon SES, a server without Docker, backups and the first-send checklist.
+- [docs/MAIL-PROVIDERS.md](docs/MAIL-PROVIDERS.md): your mailbox, provider by provider, with the settings each preset fills in.
+- [docs/CONNECT-CLAUDE.md](docs/CONNECT-CLAUDE.md): Claude on the web, desktop and phone, Team plans, Claude Code, removing access and troubleshooting.
 - [docs/INBOX.md](docs/INBOX.md): how replies are read, labelled and answered.
 - [docs/COMPLIANCE.md](docs/COMPLIANCE.md): consent, unsubscribes, the "do not email" list and the safe limits.
 - [docs/MCP.md](docs/MCP.md): the Claude tools and how the connection is secured.

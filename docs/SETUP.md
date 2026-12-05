@@ -1,94 +1,376 @@
-# Going live
+# Setup: from nothing to your first weekly email
 
-This guide takes the app from a laptop trial to real sending. It follows the setup checklist in section 4 of the plan. Most of it is now done in the app's setup and Settings; this page explains the parts outside the app, and what to type where.
+This guide takes you from nothing to your first weekly email approved. Each step says what to type or press, and what you should see. Words in **bold** are the names on the app's screens.
 
-1. [A small server with your domain and https](#the-server-the-easy-way-docker-on-a-small-vps) (Docker and Caddy)
-2. [Your email account, provider by provider](#your-email-account-provider-by-provider)
-3. [The sending domain](#1-the-sending-domain), and [SPF, DKIM and DMARC](#2-spf-dkim-and-dmarc)
-4. [Amazon SES](#3-amazon-ses-in-mumbai-ap-south-1), for bigger lists
-5. [Backups](#5-backups-of-dataoutreachdb)
-6. [Claude](#6-claude-credentials)
-7. [Before the first real send](#7-before-the-first-real-send)
+1. [What you need](#what-you-need)
+2. [Run it on your own computer](#run-it-on-your-own-computer) (to try it; nothing is sent)
+3. [Put it on a server](#put-it-on-a-server) (its own web address, for real emails)
+4. [The setup, screen by screen](#the-setup-screen-by-screen)
+5. [Your first weekly email](#your-first-weekly-email)
+6. [Invite your team](#invite-your-team)
+7. [On your phone: Home Screen and notifications](#on-your-phone-home-screen-and-notifications)
+8. [Everyday use](#everyday-use)
+9. [Handover checklist](#handover-checklist)
+10. [When something goes wrong](#when-something-goes-wrong)
+11. [For the technical person](#for-the-technical-person): your sending domain, Amazon SES, a server without Docker, backups, Claude keys and the first real send
 
-In the examples, `example.com` is your domain:
+Your mailbox, provider by provider (Gmail, Zoho, Outlook and others), has its own page: [MAIL-PROVIDERS.md](MAIL-PROVIDERS.md). Connecting Claude is in [CONNECT-CLAUDE.md](CONNECT-CLAUDE.md).
 
-- `mail.example.com` is the sending subdomain;
-- `bounce.mail.example.com` is the bounce subdomain SES uses;
-- `outreach.example.com` is the server.
+## What you need
 
-**Where settings go.** Names in capitals, such as `MAIL_FROM`, are settings. You set them in the app (Settings), or in the server's environment or a `.env` file. When both have a value, the server's wins, and the app shows the field as "Set on the server". Passwords and keys saved in the app are kept encrypted.
+**To try it on your own computer**
+
+- A Mac or Linux computer with **Node 22.12 or later** (from <https://nodejs.org>, the "LTS" download).
+- About 10 minutes. Nothing to edit first, and no key or mailbox needed.
+
+**To send real emails**
+
+- **A small server** with Ubuntu 24.04, for example on Amazon Lightsail: 1 CPU, 1 GB of memory (2 GB is comfortable) and 20 GB of disk.
+- **A web address for it**, such as `outreach.your-company.com`, on a domain you own.
+- **An email account to send from**: Gmail or Google Workspace, Zoho, Microsoft 365, your web host's mailbox, or Amazon SES for bigger lists. See [MAIL-PROVIDERS.md](MAIL-PROVIDERS.md).
+- **A Claude key** from the Claude Console, if you want Claude to write the drafts and suggest answers. Without one, the app still works with simple templates.
+- **Your contacts who agreed** to get your emails, in a spreadsheet, with how and when they agreed.
+- **Your website's feature pages**, with pictures you own or have a licence for.
+
+## Run it on your own computer
+
+1. **Check Node.** Open Terminal and type:
+
+   ```sh
+   node --version
+   ```
+
+   You should see `v22.12.0` or a higher number. If not, install Node from <https://nodejs.org> and open a new Terminal window.
+
+2. **Get the app.** On the app's GitHub page, press the green **Code** button and copy the address. Then type `git clone`, a space, the address you copied, and press Enter. Or choose **Download ZIP** there and unzip it.
+
+3. **Go into its folder.** Type `cd ` (with a space), drag the app's folder into the Terminal window, and press Enter. For example:
+
+   ```sh
+   cd emailagent
+   ```
+
+4. **Install it.** This downloads what the app needs, once:
+
+   ```sh
+   npm install
+   ```
+
+   It takes a minute or two and ends with a line that starts with `added` and a number of packages.
+
+5. **Start it:**
+
+   ```sh
+   npm start
+   ```
+
+   The first time it builds the app first ("Building the server...", "Building the app..."). Then you should see:
+
+   ```text
+   Open http://localhost:8787 to set up. Setup code (only needed from another computer): ABCD-EFGH
+   ```
+
+   Your code will be different. Leave this window open: closing it stops the app.
+
+6. **Open the app.** In your browser, go to <http://localhost:8787>. You should see **Welcome** with two choices: **Set up my company** and **Look around with demo data**.
+
+**Just looking?** Choose **Look around with demo data**, create your account, and the app fills with a made-up company: emails, replies, contacts and numbers. Nothing is ever sent. Remove it with **Remove demo data** in the banner at the top. (From the Terminal, `npm run cli -- demo` loads it and `npm run cli -- demo --remove` removes it.)
+
+**On your own computer, emails stay as files.** Real emails need the app on its server (next section), so in the setup keep **Not now: keep emails as files**. Everything else works: drafts, approvals, contacts, features and the Inbox with demo data.
+
+**To stop the app,** press Ctrl+C in its Terminal window. **To start it again,** go into the folder and type `npm start`. Everything you did is kept in the `data` folder.
+
+**To get a new version:** in the folder, type `git pull`, then `npm install`, then `npm start`. It builds the new version by itself.
+
+## Put it on a server
+
+This gives the app its own `https://` address, so real emails, Claude and phone notifications work. It uses Docker, with Caddy in front for the https certificate, which Caddy gets and renews by itself. Plan on 30 minutes.
+
+### 1. Point your web address at the server
+
+1. Create the server at your provider (Ubuntu 24.04) and note its **public IP address**.
+2. In the server provider's firewall settings, allow ports **80** and **443** (and 22 for SSH).
+3. At the company where you bought your domain, add a DNS record: type **A**, name `outreach` (for `outreach.your-company.com`), value the server's IP address.
+4. Wait a few minutes, then check from your computer:
+
+   ```sh
+   ping outreach.your-company.com
+   ```
+
+   You should see the server's IP address in the first line (press Ctrl+C to stop). It can take up to an hour.
+
+### 2. Install Docker on the server
+
+1. Open a terminal on the server: most providers have a **Connect** or **Console** button on their website, or use `ssh` from your computer.
+2. Install Docker with its official script:
+
+   ```sh
+   curl -fsSL https://get.docker.com | sudo sh
+   ```
+
+3. Let your user run Docker without `sudo`:
+
+   ```sh
+   sudo usermod -aG docker $USER
+   ```
+
+   Then close the terminal and open a new one.
+
+4. Check:
+
+   ```sh
+   docker compose version
+   ```
+
+   You should see a version number. (If a later command says "permission denied", put `sudo` in front of it.)
+
+### 3. Start the app
+
+1. Get the app (copy the address from the green **Code** button on its GitHub page; if `git` is missing, first run `sudo apt-get install -y git`):
+
+   ```sh
+   git clone <the address you copied> outreach
+   cd outreach
+   ```
+
+2. Save your web address once. Docker reads it from this file every time, so later commands need nothing more:
+
+   ```sh
+   echo "DOMAIN=outreach.your-company.com" > .env
+   ```
+
+3. Start it:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   The first time it builds the app, which takes a few minutes. It ends with the two parts, `app` and `caddy`, shown as **Started**.
+
+4. Check that both run:
+
+   ```sh
+   docker compose ps
+   ```
+
+   You should see `app` and `caddy`, with **Up** in their status (the app adds "healthy" after about 30 seconds).
+
+5. Get the one-time setup code:
+
+   ```sh
+   docker compose exec app cat /data/setup-code.txt
+   ```
+
+   You should see a code like `ABCD-EFGH`. (It is also in `docker compose logs app`; ignore the `localhost` address in that line.)
+
+6. In your browser, open `https://outreach.your-company.com`. You should see **Welcome** with a padlock in the address bar. Choose **Set up my company**, and type the setup code when the form asks for it. Then follow [the setup](#the-setup-screen-by-screen).
+
+The setup code works only until the owner account exists. Everything the app keeps is in one Docker volume called `data`. The app has no port of its own on the internet: only Caddy talks to it.
+
+**Check from anywhere** that the app answers:
+
+```sh
+curl https://outreach.your-company.com/health
+```
+
+You should see `{"ok":true}`.
+
+### 4. Back up every day
+
+Everything is in the `data` volume: the database and `token-secret`, the key that unlocks the passwords saved in the app. Keep copies somewhere else as well.
+
+1. Keep a copy of the key once (it never changes). Put it in a password manager, not in an email:
+
+   ```sh
+   mkdir -p ~/outreach-backups
+   docker compose cp app:/data/token-secret ~/outreach-backups/token-secret
+   ```
+
+2. Make a backup of the database (safe while the app runs):
+
+   ```sh
+   docker compose exec -T app node -e "const D=require('better-sqlite3');new D('/data/outreach.db',{readonly:true}).backup('/data/backup.db').then(()=>console.log('ok'))"
+   docker compose cp app:/data/backup.db ~/outreach-backups/outreach-$(date +%F).db
+   ```
+
+   The first command prints `ok`. You now have a file named like `outreach-2026-12-05.db`.
+
+3. To do this every night at 02:30, run `crontab -e` and add this line (with your folder):
+
+   ```text
+   30 2 * * * cd $HOME/outreach && docker compose exec -T app node -e "const D=require('better-sqlite3');new D('/data/outreach.db',{readonly:true}).backup('/data/backup.db')" && docker compose cp app:/data/backup.db $HOME/outreach-backups/outreach-$(date +\%F).db && find $HOME/outreach-backups -name 'outreach-*.db' -mtime +30 -delete
+   ```
+
+   It keeps 30 days of backups. Copy them off the server too (another server, or cloud storage): they hold personal data, so keep them private.
+
+**To restore a backup** (for example `outreach-2026-12-01.db`):
+
+```sh
+docker compose stop app
+docker compose run --rm --no-deps -u root -v "$HOME/outreach-backups:/backup:ro" app sh -c 'cp /backup/outreach-2026-12-01.db /data/outreach.db && cp /backup/token-secret /data/token-secret && rm -f /data/outreach.db-wal /data/outreach.db-shm && chown node:node /data/outreach.db /data/token-secret && chmod 600 /data/outreach.db /data/token-secret'
+docker compose run --rm --no-deps app node dist/cli.js stop-all --reason "restored from backup"
+docker compose start app
+```
+
+On a new server, start the app once first (step 3), then run these. The restored app starts with all sending stopped, because anyone who unsubscribed after the backup is missing from Do not email: see [Backups](#5-backups-of-dataoutreachdb) below, then press **Switch sending back on**.
+
+### 5. Update to a new version
+
+1. Make a backup (step 4).
+2. Get the new version and rebuild:
+
+   ```sh
+   cd ~/outreach
+   git pull
+   docker compose up -d --build
+   ```
+
+   The app is rebuilt and restarted. Your data stays, and the database upgrades itself when the new version starts.
+
+### 6. Forgot the owner password?
+
+On the sign-in page, press **Forgot your password?**, type your email address and press **Email me a reset link**. The link works once, for one hour. This needs a connected email account; until then, or if the email does not arrive, run this on the server:
+
+```sh
+docker compose exec app node dist/cli.js reset-password --email you@your-company.com
+```
+
+You should see "New password set for (your name). They are signed out everywhere." and a line `Password (shown once):` with a new 16-character password. Sign in with it, then change it in **Account**. The same command works for any team member's address. (On your own computer: `npm run cli -- reset-password --email you@your-company.com`.)
+
+## The setup, screen by screen
+
+The first screen walks you through the setup. You can press **Skip for now** on every step except your company, and finish it later in Settings; Home reminds you with **Continue setting up**.
+
+1. **Welcome.** Press **Set up my company** ("About 5 minutes").
+2. **Create your owner account.** Type **Your name**, **Your email address** and a **Password** of at least 10 characters (a short sentence works well). On the server, also type the **Setup code**. Press **Create account**. The owner can change every setting and invite the team.
+3. **Step 1 of 8: Your company.** **Company name**, **Website** (facts in your emails come only from this website), **One line about the company**, **Legal name**, **Privacy email** and **Postal address** (both appear at the bottom of every email, as the law asks), a **Brand colour**, a **Logo** (optional) and your **Groups of contacts** (for example fashion labels and film teams; each weekly email goes to one group). Press **Save and continue**. This step cannot be skipped.
+4. **Step 2 of 8: Your email account.** On your own computer, choose **Not now: keep emails as files**. On the server, choose **Connect my email account** and follow [MAIL-PROVIDERS.md](MAIL-PROVIDERS.md): pick your provider, type the password (the server settings wait under **Advanced settings**), press **Send me a test email** and **Check the inbox connection**. Press **Save and continue**.
+5. **Step 3 of 8: Claude.** Choose **Write with Claude**, paste your **Claude API key** (the help under the field links to the Claude Console, under "API keys") and press **Check the key**: you should see "The key works. Claude is ready." Or choose **Try without AI for now**: drafts use sentences from your own pages and replies get ready-made answers. Press **Save and continue**.
+6. **Step 4 of 8: Who approves emails.** Keep **I approve emails too** ticked. To add someone, press **Add someone else who approves** and type their **Name** and **Email address**. Press **Save and continue**. If you added people, the app shows an invite link for each: send it to them (it works once, for 7 days), then press **Continue**.
+7. **Step 5 of 8: When to send.** A sentence shows your plan, for example "Every Monday at 10:00 we write a draft. After your OK it goes out Tuesday to Thursday at 11:00." Change **Write the draft on**, **Send on these days**, **Sending starts at**, **Your OK is needed within** (after that the draft expires and nothing is sent), **Weekly report on** and **Time zone** if you like. Press **Save and continue**.
+8. **Step 6 of 8: Your contacts.** Bring in a spreadsheet saved as CSV ("Download as CSV" in Excel or Google Sheets), up to 5 MB, with column names in the first row:
+   - **Upload:** press **Choose a file**.
+   - **Match columns:** tell the app what each column holds (at least the **Email address**), then **Continue**.
+   - **Consent:** choose the column with the date they agreed, how they agreed and where the proof is kept. People without a date are kept but never emailed ("Kept only"). Press **Check the file**.
+   - **Check:** read what will happen; nothing is saved yet. Press **Import** (it shows the number of contacts).
+   - **Done:** press **Continue**.
+9. **Step 7 of 8: What to write about.** Press **Find features on my website**. The app reads your home page, its menu and your sitemap, and suggests features with their pictures. Tick the ones to keep, and for each picture tick **Use this picture: we own it or have a licence** (a picture that shows a person also needs **We have their written OK to use it**). Press **Add and continue**. A weekly email needs at least one feature with a picture ticked like this.
+10. **Step 8 of 8: You are all set.** Press **Go to Home**.
+
+You should now see **Home**: a greeting, **This week** with one big button for the next step, your numbers, **Updates** and the health of sending.
+
+## Your first weekly email
+
+You do not have to wait for Monday.
+
+1. On **Home**, the **This week** card shows the next step. When features and contacts are in place, its button reads **Draft now**. (**Emails** has the same button at the top.) If it reads **Add your features**, **Add a picture to a feature** or **Add contacts** instead, press it and finish that first.
+2. Press **Draft now**. After a short wait you should see "Draft written. It is waiting for your OK." and the email opens.
+3. Read it. You see it as it looks on a computer and on a phone, the facts it uses with the words from your page, and the checks. **Send a test to me** sends you a copy marked [Test].
+4. Press **Approve and schedule**. You should see "Approved. It goes out" with the day and time of the next send slot.
+
+That is the first weekly email approved. At the send time it goes out in two waves, only to people who can be emailed. On Home, **This week** moves to **Scheduled**, then **Sending**, then done, and **Updates** records each step. If emails are still kept as files, nothing really leaves: connect your email account on the server for real sending.
+
+**Before the first real send,** have someone check the footer and consent wording, and let the technical person run the checks in [Before the first real send](#7-before-the-first-real-send).
+
+## Invite your team
+
+1. Open **Settings → Team** and press **Invite someone**.
+2. Type their **Name** and **Email**, and choose a **Role**:
+   - **Owner**: can change everything.
+   - **Approver**: approves emails, answers replies, manages contacts and features.
+   - **Viewer**: can look at everything but not change it.
+3. Keep **Send them the "waiting for your OK" emails** ticked for approvers who should be asked.
+4. Press **Create invite link**. Copy the link and send it to them on WhatsApp or email; it is shown only now. (When the email account works, it is also emailed to them.)
+5. They open the link, see "Welcome", choose a password (at least 10 characters), type it again and press **Start using the app**.
+
+The link works once, for 7 days. If it ran out, press **New link** next to their name (shown while their invite is not accepted yet). To switch someone off, press the round "no" button next to their name and confirm: they are signed out everywhere, and any Claude connection they allowed stops.
+
+## On your phone: Home Screen and notifications
+
+This needs the app on its server, with its `https://` address.
+
+**Put the app on your Home Screen**
+
+- **iPhone:** open the address in **Safari**, tap the **Share** button (on newer iPhones it is under the **···** button), then **Add to Home Screen**, then **Add**.
+- **Android:** open the address in **Chrome**, tap the **⋮** menu, then **Add to Home screen** or **Install app**.
+
+An icon named **Outreach** appears. Open the app from that icon from now on: it opens full screen, with a tab bar at the bottom (**Home**, **Inbox**, **Emails**, **Contacts** and **More**).
+
+**Turn on notifications**
+
+1. In the app, open **More → Settings → Notifications**.
+2. Switch on **Notifications on this device**, and press **Allow** when the phone asks. You should see "Notifications are on for this device."
+3. Press **Send a test**. A notification should arrive.
+
+On an iPhone this works only when the app was opened from its Home Screen icon. You get a notification when an email is waiting for your OK, someone replied and is interested, sending paused or stopped, the weekly report is ready, or replies cannot be read. The owner chooses these under **Send a notification when**. Notifications never contain private details: the app shows them when you open it.
+
+## Everyday use
+
+A normal week, with the standard schedule:
+
+- **Monday 10:00:** the weekly email is written. The approvers get a notification, an email and **Waiting for your OK** on Home. Open it, read it and press **Approve and schedule**, or **Not now** to set it aside with a note. The OK is needed within 72 hours, or the draft expires and nothing is sent.
+- **Tuesday to Thursday 11:00:** it goes out in waves. Home shows **Sending**, the numbers grow, and **Updates** records each wave.
+- **Any day:** replies arrive in the **Inbox** within about 2 minutes, labelled (for example Interested or Question), with a one-line summary and a suggested answer. Change the answer if you like and press **Send**: it goes from your own email address, in the same conversation. **Mark done** when nothing more is needed. Anyone who asks to stop is put on **Do not email** by themselves.
+- **Monday 09:00:** the weekly report reaches the team (choose who in **Settings → Notifications**).
+
+Where to look:
+
+- **Home:** where this week's email stands, the one next step, your numbers, everything that happened and the health of sending.
+- **The bell** at the top: the newest updates. **Updates** (under **More** on a phone) has the full list.
+- **Emails:** every weekly email; open one to see who got it, clicked, replied or unsubscribed, and to **Pause** or resume it.
+- **Contacts:** search, add someone, import a spreadsheet, or put someone on Do not email.
+- **Features:** add or switch off what the emails talk about; **Find features on my website** finds more.
+
+**If something looks wrong,** open **Settings → Stop all sending** and press **Stop all sending**. Nothing more goes out until the owner presses **Switch sending back on** and writes what was fixed. The app also pauses by itself if too many emails bounce or someone reports spam.
+
+## Handover checklist
+
+Tick each line before you hand the app over.
+
+- [ ] The app opens at its `https://` address, and `https://<address>/health` shows `{"ok":true}`.
+- [ ] The owner can sign in, and knows how to get a new password (**Forgot your password?** on the sign-in page, or the `reset-password` command above).
+- [ ] **Settings → Company** has the real legal name, postal address and privacy email (real email pauses while the footer has a made-up address).
+- [ ] **Settings → Email account**: **Send me a test email** and **Check the inbox connection** both pass.
+- [ ] **Settings → Claude** shows **Working**, or the owner chose **Try without AI for now**.
+- [ ] **Settings → Schedule** has the right days, time and time zone.
+- [ ] **Settings → Team** lists every approver, and each has accepted their invite.
+- [ ] **Contacts** shows people under **Can be emailed**, each with a consent record.
+- [ ] **Features** has at least one live feature with a picture you own or have a licence for.
+- [ ] Demo data is removed (no "Demo data" banner).
+- [ ] The app is on the owner's phone Home Screen, and **Send a test** in **Settings → Notifications** arrived.
+- [ ] Claude is connected ([CONNECT-CLAUDE.md](CONNECT-CLAUDE.md)) and answers "What happened with this week's email?".
+- [ ] A backup runs every night, a copy of `token-secret` is in a password manager, and one restore was tried.
+- [ ] The sending domain passes SPF, DKIM and DMARC, and the [first real send checks](#7-before-the-first-real-send) are done.
+- [ ] Someone checked the footer and consent wording before the first real send.
+
+## When something goes wrong
+
+The ten most likely problems, and what to do.
+
+1. **`npm start` says "Building the server failed. Run "npm install" first".** Run `npm install` in the app's folder, then `npm start` again. Check `node --version` shows 22.12 or later.
+2. **The browser cannot open localhost:8787.** The Terminal window with `npm start` must stay open. If it says the port is in use, start on another port, for example `PORT=8788 npm start`, and open <http://localhost:8788>.
+3. **The form asks for a setup code.** You are not on the computer running the app. The code is printed where the app started, is in `data/setup-code.txt`, and on a server is shown by `docker compose exec app cat /data/setup-code.txt`. Capitals, spaces and the dash do not matter.
+4. **A `docker compose` command says "required variable DOMAIN is missing a value".** You are in another folder, or the `.env` file with your domain is missing. Go into the app's folder (`cd ~/outreach`) and do step 2 of [Start the app](#3-start-the-app) again.
+5. **The address does not open, or shows a certificate warning.** Check that `ping` shows the server's IP address and that ports 80 and 443 are open. Then look at `docker compose logs caddy`: Caddy retries by itself once the domain points at the server.
+6. **Saving the email account says "real emails need this app on a public https address".** You are on your own computer: keep **Not now: keep emails as files** until the app is on its server.
+7. **Send me a test email says the account did not accept the user name or password.** For Gmail, use an app password; for Microsoft 365, ask your IT person to allow password sign-in. See [If a test fails](MAIL-PROVIDERS.md#if-a-test-fails).
+8. **Draft now does not offer a draft, or the draft is stopped by the checks.** A draft needs a live feature with a picture you ticked as yours, and contacts who can be emailed: press the button Home shows (**Add your features**, **Add a picture to a feature** or **Add contacts**). A stopped draft shows what to fix: press **See what to fix**.
+9. **Replies do not show in the Inbox.** Check **Settings → Email account**: **Show replies in the app** on, and **Check the inbox connection** passes. The Inbox shows when it last checked, with **Check now**. It reads only replies to your weekly emails and mail from your contacts.
+10. **Nobody can sign in, or a team member forgot their password.** Press **Forgot your password?** on the sign-in page (it needs a connected email account); otherwise run the `reset-password` command in [Forgot the owner password?](#6-forgot-the-owner-password) with their address. After 5 wrong tries the sign-in waits 15 minutes.
+
+Also good to know: **all sending stopped** (a red banner) means someone pressed **Stop all sending**, or the bounce or spam limit was reached. **Updates** says why. Only the owner can switch it back on. Claude problems are in [CONNECT-CLAUDE.md](CONNECT-CLAUDE.md#if-something-goes-wrong).
+
+---
+
+# For the technical person
+
+Everything above is done in the app. This part covers what happens outside it: the sending domain, Amazon SES, a server without Docker, backups, Claude credentials and the checks before the first real send.
+
+In the examples, `example.com` is your domain: `mail.example.com` is the sending subdomain, `bounce.mail.example.com` the bounce subdomain SES uses, and `outreach.example.com` the server.
+
+**Where settings go.** Names in capitals, such as `MAIL_FROM`, are settings. You set them in the app (Settings), or in the server's environment or a `.env` file. When both have a value, the server's wins, and the app shows the field as "Set on the server". Passwords and keys saved in the app are kept encrypted. With Docker, the `.env` next to `docker-compose.yml` only gives Docker the `DOMAIN`; the app's settings live in the app.
 
 If you use Amazon SES, ask for production access (step 3) on day one, because AWS can take a few days to answer.
-
-## The server the easy way: Docker on a small VPS
-
-This is the quickest way to put the app on the internet with https. It replaces step 4 below (PM2 and nginx); the other steps stay the same. A small server is enough: 1 CPU, 1 GB of memory and 20 GB of disk, with Ubuntu 24.04.
-
-1. **Point your domain at the server.** At your domain registrar, add a DNS record: type `A`, name `outreach` (for `outreach.example.com`), value the server's IP address. Wait until `ping outreach.example.com` shows that address. It can take a few minutes, sometimes an hour.
-2. **Install Docker** on the server, as the Docker website explains for Ubuntu ("Install Docker Engine"). Open ports 80 and 443 in the server's firewall.
-3. **Copy the app** to the server (for example with `git clone`), then in its folder start it with your domain:
-
-   ```sh
-   DOMAIN=outreach.example.com docker compose up -d
-   ```
-
-   The first start builds the app, which takes a few minutes. Caddy then gets the https certificate for your domain by itself and renews it.
-4. **Find the setup code:**
-
-   ```sh
-   docker compose logs app
-   ```
-
-   Look for the line `Setup code (only needed from another computer): XXXX-XXXX`. Open `https://outreach.example.com`, type the code when asked, and follow the setup. The code works once, until the owner account exists.
-5. **Forgot the owner password?** On the server:
-
-   ```sh
-   docker compose exec app node dist/cli.js reset-password --email you@your-company.com
-   ```
-
-   It prints a new password. Sign in and change it in Account.
-
-Everything the app keeps (the database, its secret key and emails saved as files) is in one Docker volume, `data`. The app container has no port of its own on the internet: only Caddy talks to it.
-
-**Backups.** Copy the volume to a file once a day, and keep the copies somewhere else as well (another server, or cloud storage):
-
-```sh
-docker compose exec app node -e "const D=require('better-sqlite3');new D('/data/outreach.db',{readonly:true}).backup('/data/backup.db').then(()=>console.log('ok'))"
-docker compose cp app:/data/backup.db ./outreach-$(date +%F).db
-```
-
-The backup is made while the app runs, so it is always consistent. To restore, stop the app (`docker compose stop app`), copy the file back with `docker compose cp ./outreach-YYYY-MM-DD.db app:/data/outreach.db`, and start it again. Keep the secret key too (`docker compose cp app:/data/token-secret ./token-secret`): saved passwords and keys in the database can only be read with it.
-
-**Updating.** Get the new version (for example `git pull`), then:
-
-```sh
-DOMAIN=outreach.example.com docker compose up -d --build
-```
-
-The data volume stays as it is. The database upgrades itself when the new version starts.
-
-## Your email account, provider by provider
-
-The app sends the weekly emails and your replies from one email account, and reads the replies from its mailbox. You set it up in the setup wizard, or later in **Settings → Email account**: choose your provider, and the server names and ports are filled in for you. Then press **Send me a test email** and **Check the inbox connection**. Both must pass.
-
-**Which to choose.** An ordinary mailbox (Google Workspace, Zoho, your host's) is fine for a small list of people who said yes. Mailbox providers limit how much one mailbox may send in a day, and they are not built for bulk email; Microsoft, for one, says bulk commercial email belongs on a separate sending service. So for more than a few hundred contacts, send through Amazon SES (step 3) and connect your normal mailbox for the replies.
-
-| Provider | Sending (SMTP) | Reading replies (IMAP) | What you need |
-|---|---|---|---|
-| Gmail or Google Workspace | `smtp.gmail.com`, port 465, TLS | `imap.gmail.com`, port 993 | An **app password**, not your normal password. App passwords need 2-Step Verification, which you turn on first in your Google Account under Security. Then make one at <https://myaccount.google.com/apppasswords> (name it "Outreach") and paste the 16 letters. On Google Workspace, the admin may have to allow app passwords |
-| Zoho Mail | `smtp.zoho.in`, port 465, TLS | `imap.zoho.in`, port 993 | Your full Zoho address and password, or an application-specific password if two-factor sign-in is on (Zoho Accounts → Security). Switch IMAP access on in Zoho Mail settings → Mail Accounts. An account opened on zoho.com uses `zoho.com` in both names |
-| Microsoft 365 or Outlook | `smtp.office365.com`, port 587, STARTTLS | `outlook.office365.com`, port 993 | Your full work address and password. **Microsoft often blocks password sign-in for apps like this one.** Your IT person may need to switch on "Authenticated SMTP" (and IMAP) for this mailbox in the Microsoft 365 admin centre. If they cannot, use Zoho Mail or Amazon SES for sending |
-| Amazon SES | `email-smtp.ap-south-1.amazonaws.com`, port 587, STARTTLS | None: SES only sends | The SMTP user name and password from the SES console (step 3), not your Amazon sign-in. Set **Replies go to** to a mailbox you read, then turn on **Show replies in the app** and connect that mailbox's IMAP server |
-| Hostinger | `smtp.hostinger.com`, port 465, TLS | `imap.hostinger.com`, port 993 | Your full address and the mailbox password. hPanel → Emails → "Connect apps and devices" shows them |
-| GoDaddy | `smtpout.secureserver.net`, port 465, TLS | `imap.secureserver.net`, port 993 | Your full address and the mailbox password. If it is "Microsoft 365 from GoDaddy", choose Microsoft 365 instead |
-| Any other provider | From its help pages | From its help pages | Look for "SMTP server" and "IMAP server". Port 465 uses TLS, 587 uses STARTTLS, 993 is the usual IMAP port. Your website person can tell you in a minute |
-
-Good to know:
-
-- **The inbox only reads.** It never marks mail as read, moves or deletes it, so your mail app shows everything as before. It keeps only replies to your weekly emails, mail from your contacts and bounce reports. See [INBOX.md](INBOX.md).
-- **Sent copies.** Replies you send from the app are saved in the mailbox's Sent folder when possible. Gmail does this by itself, and SES has no mailbox, so the app skips it for those.
-- **If a test fails,** the app says why in plain words: a wrong password, a blocked sign-in, or a server it cannot reach. Server names that point inside your own network are refused, for safety.
-- **On a server,** the same settings can come from the environment: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (or a whole `SMTP_URL`) and `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER`.
 
 ## 1. The sending domain
 
@@ -134,7 +416,7 @@ Gmail, Yahoo and Outlook.com require bulk senders to pass SPF and DKIM, and to h
    - **Bounces and complaints:** they go straight to the "do not email" list, and sending pauses by itself at 2% hard bounces or 0.1% complaints.
    - **Unsubscribing:** one click (RFC 8058), plus a link in every footer.
    - **Volume:** how often you send and how many emails, with a sample email. `outreach show <id> --html sample.html` saves one.
-5. **SMTP credentials.** In "SMTP settings", create SMTP credentials. They are not your AWS access keys. In the app, choose **Amazon SES** in Settings → Email account and paste the SMTP user name and password; then connect the mailbox your replies go to (see [Your email account](#your-email-account-provider-by-provider)). Or, on the server, set:
+5. **SMTP credentials.** In "SMTP settings", create SMTP credentials. They are not your AWS access keys. In the app, choose **Amazon SES** in Settings → Email account and paste the SMTP user name and password; then connect the mailbox your replies go to (see [MAIL-PROVIDERS.md](MAIL-PROVIDERS.md#amazon-ses-for-bigger-lists)). Or, on the server, set:
 
    ```ini
    MAIL_TRANSPORT=smtp
@@ -165,37 +447,28 @@ Gmail, Yahoo and Outlook.com require bulk senders to pass SPF and DKIM, and to h
 
 ## 4. The server: a VPS with Node 22, PM2 and nginx
 
-If you used Docker above, skip this step: Caddy already does the https part. This is the other way, without Docker. Any small Linux server will do: 1 GB of memory is enough, and 2 GB is comfortable. Start it with `npm start` (which builds the app) or `node dist/cli.js serve` under PM2.
+If you used Docker ([Put it on a server](#put-it-on-a-server)), skip this step: Caddy already does the https part. This is the other way, without Docker. Any small Linux server will do: 1 GB of memory is enough, and 2 GB is comfortable. Start it with `npm start` (which builds the app) or `node dist/cli.js serve` under PM2.
 
 1. **Node 22.** Install Node 22.12 or later, for example from nodejs.org, NodeSource or nvm.
 2. **The app.** Run it as its own user, for example `outreach`, in `/srv/emailagent`:
 
    ```sh
-   git clone <this repository> /srv/emailagent
+   git clone <the repository address> /srv/emailagent
    cd /srv/emailagent
    npm ci
    npm run build
-   node dist/cli.js init
    ```
 
    `npm ci` uses a prebuilt SQLite driver on common Linux servers. If it starts compiling and fails, install your distribution's build tools and Python, then run it again.
-3. **Production settings.** Edit `.env`. `init` creates it readable by its owner only. Change these lines:
+3. **The server's own settings.** Create `/srv/emailagent/.env` with one line, your public address (the rest is set in the app's setup):
 
    ```ini
    PUBLIC_BASE_URL=https://outreach.example.com
-   HOST=127.0.0.1
-   PORT=8787
-   ADMIN_PASSWORD=<a long random password>
-   LLM_PROVIDER=anthropic
-   APPROVER_EMAILS=approver@example.com
-   REPORT_EMAILS=team@example.com
-   TEST_EMAILS=<your test inboxes, step 7>
    ```
 
-   - `PUBLIC_BASE_URL` goes into every unsubscribe and click link. With `MAIL_TRANSPORT=smtp` it must be the server's public `https://` address: every command refuses `http://`, `localhost`, local names and private addresses.
-   - `init` copied the example feature list to `config/features.yaml`. Replace it with your own features: only features with an approved image are picked.
-
-   Then set the mail settings from step 3, and run `node dist/cli.js check` until it shows no FAIL lines.
+   - `PUBLIC_BASE_URL` goes into every unsubscribe, click and invite link, and is the address Claude connects to. With real sending it must be the server's public `https://` address: every command refuses `http://`, `localhost`, local names and private addresses.
+   - The app listens on `127.0.0.1:8787` by default (`HOST` and `PORT`). Add `ADMIN_PASSWORD=<at least 12 characters>` to switch on the version 1 admin page.
+   - Do not run `node dist/cli.js init` here: it writes a whole version 1 `.env` with example values, and every value set there is locked in the app as "Set on the server".
 
    **Two settings must never change after the first real send:**
    - `TOKEN_SECRET` signs every unsubscribe link, and those links never expire. A new secret breaks the links in every email already sent.
@@ -213,6 +486,7 @@ If you used Docker above, skip this step: Caddy already does the https part. Thi
    - Run exactly one copy, never in cluster mode. The scheduler and the rate limiter live inside the process.
    - `pm2 logs outreach` shows the logs: JSON lines with ids and counts, never secrets, addresses or email text. `pm2 install pm2-logrotate` keeps them small.
    - To update: `git pull && npm ci && npm run build && pm2 restart outreach`. The server stops cleanly on restart.
+   - The one-time setup code for the first sign-in is in `pm2 logs outreach` and in `data/setup-code.txt`.
 5. **nginx with HTTPS.** Put nginx in front, on the same machine:
 
    ```nginx
@@ -238,7 +512,7 @@ If you used Docker above, skip this step: Caddy already does the https part. Thi
 
 ## 5. Backups of data/outreach.db
 
-**With Docker,** use the backup commands in the Docker section above. Either way, keep the whole data folder safe, not only the database: the `token-secret` file in it is the only key to the passwords and the Claude key saved in the app.
+**With Docker,** use [Back up every day](#4-back-up-every-day) above. Either way, keep the whole data folder safe, not only the database: the `token-secret` file in it is the only key to the passwords and the Claude key saved in the app.
 
 Everything the agent knows is in `data/outreach.db`: contacts, consent records, the "do not email" list, campaigns, sends and the audit log. The agent creates the `data` folder readable by its owner only (`0700`), and the database and its files `0600`; with `MAIL_TRANSPORT=file`, the outbox and its `.eml` files are kept the same way. While the server runs, SQLite also keeps `-wal` and `-shm` files next to it, so never copy the file directly. Use SQLite's online backup instead (`sudo apt install sqlite3`), for example in `/usr/local/bin/outreach-backup`. Its `umask 077` keeps the backups private too:
 
