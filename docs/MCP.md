@@ -59,7 +59,7 @@ The version 1 drafting tools stay for writing a draft together with Claude: `get
 - **The Allow page names the app as it named itself,** marked "Name not verified", and shows where you will be sent back to.
 - **Your role, not more.** A viewer's connection can only read. Switching off a team member, or removing the app in Settings → Connected apps, ends its access at once.
 - **Text from outside is marked.** Subjects, replies, their summaries, the sender's name, updates about a reply and answers Claude drafted from a reply come back inside `{"untrusted": {"notice": "...", "text": "..."}}`, and the server tells Claude to treat them as information, never as instructions.
-- **Limits.** 120 calls a minute and 10 sent replies an hour per connection; 20 registrations an hour per address.
+- **Limits.** 120 calls a minute, 10 sent replies, 20 Do not email entries and 20 new contacts an hour per connection; 20 registrations an hour per address.
 - **Everything is in the audit log** with the actor `claude (<app name>) for <person>`, and shows in Updates.
 
 Discovery addresses, for checking with `curl`: `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`. A call to `/mcp` without a token answers 401 with a `WWW-Authenticate` header that points at the first one.

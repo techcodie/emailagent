@@ -266,6 +266,16 @@ describe('/mcp tools', () => {
     expect(vi.mocked(sendReply)).toHaveBeenCalledTimes(10);
   });
 
+  it('adds at most 20 Do not email entries an hour for one connection', async () => {
+    const t = oauthApp();
+    await addUser(t.rt, 'owner@example.com', 'owner');
+    const client = await mcpClient(t.app, (await connectedClient(t.app, 'owner@example.com')).tokens.access_token);
+    const results: boolean[] = [];
+    for (let i = 0; i < 21; i += 1) results.push((await callJson(client, 'mark_do_not_email', { email: `person${i}@example.org`, note: 'Asked to stop' })).isError);
+    expect(results.slice(0, 20).every((e) => !e)).toBe(true);
+    expect(results[20]).toBe(true);
+  });
+
   it('stops all sending for an approver and audits who did it', async () => {
     const t = oauthApp();
     await addUser(t.rt, 'approver@example.com', 'approver', 'Asha');

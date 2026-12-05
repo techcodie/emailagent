@@ -140,6 +140,24 @@ function replyLimiter(rt: Runtime): HourLimiter {
   return limiter;
 }
 
+/**
+ * Do not email entries and new contacts one connection may add in an hour. A connection steered
+ * by an injected email could otherwise stop the whole list or add many people in minutes.
+ */
+export const CHANGES_PER_HOUR = 20;
+const changeLimiters = new WeakMap<object, HourLimiter>();
+
+function takeChange(rt: Runtime, grantId: number | null, what: 'dne' | 'contact'): void {
+  let limiter = changeLimiters.get(rt.store);
+  if (!limiter) {
+    limiter = new HourLimiter(CHANGES_PER_HOUR);
+    changeLimiters.set(rt.store, limiter);
+  }
+  if (!limiter.take(`${what}:${grantId === null ? 'local' : grantId}`)) {
+    throw new ToolRefusal(`This connection made ${CHANGES_PER_HOUR} of these changes in the last hour, the most allowed. Please try again later or use the app.`);
+  }
+}
+
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false } as const;
 const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 const SENDS = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
@@ -369,6 +387,7 @@ export function registerV2Tools(server: McpServer, ctx: ToolContext, run: ToolRu
       run(() => {
         need(ctx, 'approver');
         if (Date.parse(args.consent.at) > rt.now().getTime() + 5 * 60_000) throw new ToolRefusal('The consent date is in the future. Use the date they agreed.');
+        takeChange(rt, ctx.grantId, 'contact');
         if (!rt.cfg.segments.some((s) => s.id === args.segment)) {
           throw new ToolRefusal(`There is no group "${args.segment}". Groups: ${rt.cfg.segments.map((s) => `${s.id} (${s.label})`).join(', ')}.`);
         }
@@ -403,6 +422,7 @@ export function registerV2Tools(server: McpServer, ctx: ToolContext, run: ToolRu
     async ({ email, contact_id, note }) =>
       run(() => {
         need(ctx, 'approver');
+        takeChange(rt, ctx.grantId, 'dne');
         const id = contact_id ?? (email ? rt.store.getContactByEmail(normalizeEmail(email))?.id ?? null : null);
         if (id !== null) {
           const detail = markDoNotEmail(rt, id, note ?? null, ctx.actor());
