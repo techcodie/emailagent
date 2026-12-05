@@ -182,7 +182,8 @@ ${preheader}
 <table role="presentation" class="ea-bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#ffffff;">
 <tr>
 <td align="center" style="padding:24px 12px;">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+<!--[if mso]><table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;">
 <tr>
 ${textCell}
 </tr>
@@ -190,6 +191,7 @@ ${textCell}
 ${footerCell}
 </tr>
 </table>
+<!--[if mso]></td></tr></table><![endif]-->
 </td>
 </tr>
 </table>
@@ -206,7 +208,12 @@ function imageHtml(campaign: RenderInput): string {
   const image = campaign.image;
   if (!image || !parseHttpUrl(image.url)) return '';
   const e = escapeHtml;
-  return `<p style="margin:0 0 16px 0;"><img src="${e(image.url)}" width="560" alt="${e(image.alt)}" style="display:block;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;"></p>`;
+  const src = e(image.url);
+  const alt = e(image.alt);
+  // Outlook on Windows ignores max-width, so it gets its own fixed-width copy. Every other mail app
+  // gets a fluid image with no pixel width: when images are blocked, some apps keep the box of a
+  // width="560" attribute and the email becomes wider than a phone screen.
+  return `<p style="margin:0 0 16px 0;"><!--[if mso]><img src="${src}" width="560" alt="${alt}" style="display:block;border:0;outline:none;text-decoration:none;"><![endif]--><!--[if !mso]><!--><img src="${src}" width="100%" alt="${alt}" style="display:block;width:100%;max-width:560px;height:auto;border:0;outline:none;text-decoration:none;"><!--<![endif]--></p>`;
 }
 
 function renderText(campaign: RenderInput, cfg: Config, parts: Parts): string {

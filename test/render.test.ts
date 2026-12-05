@@ -4,6 +4,11 @@ import { testConfig } from './helpers/config.js';
 
 const cfg = testConfig();
 
+/** The HTML every mail app but Outlook on Windows reads: Outlook-only conditional blocks removed. */
+function withoutOutlookOnly(html: string): string {
+  return html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, '');
+}
+
 function input(overrides: Partial<RenderInput> = {}): RenderInput {
   return {
     campaignId: 12,
@@ -34,21 +39,33 @@ describe('renderEmail', () => {
       'Hi Priya,',
       'Paragraph one',
       'Paragraph two',
-      '<img src="https://cdn.example.com/email/fabric-grid.png" width="560" alt="The fabric library showing swatches"',
+      '<img src="https://cdn.example.com/email/fabric-grid.png" width="100%" alt="The fabric library showing swatches"',
       'Paragraph three',
       '<a href="https://agent.example.com/c/token-xyz"',
       'The Example Platform team',
     ].map((needle) => html.indexOf(needle));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('max-width:100%');
+    expect(html).toContain('max-width:560px');
     expect(html).toContain('max-width:600px');
     expect(html).toContain('<meta name="color-scheme" content="light dark">');
     expect(html).toContain('text-decoration:underline');
     // Exactly one content link plus the unsubscribe link; one image; no remote fonts or pixels.
     expect(html.match(/<a\s/g)).toHaveLength(2);
-    expect(html.match(/<img\s/g)).toHaveLength(1);
+    expect(withoutOutlookOnly(html).match(/<img\s/g)).toHaveLength(1);
     expect(html).not.toMatch(/<link|@import|fonts\.googleapis|url\(/i);
+  });
+
+  it('fits a 390px phone even when images are blocked: no fixed width wider than the screen outside Outlook-only code', () => {
+    const { html } = renderEmail(input({ paragraphs: ['One.', 'Two.', 'Three.'] }), cfg, priya, links);
+    const visible = withoutOutlookOnly(html);
+    expect(visible).toContain('<img src="https://cdn.example.com/email/fabric-grid.png" width="100%"');
+    const attrWidths = [...visible.matchAll(/\swidth="(\d+)"/g)].map((m) => Number(m[1]));
+    const cssWidths = [...visible.matchAll(/(?<![-\w])width:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    expect([...attrWidths, ...cssWidths].filter((w) => w > 390)).toEqual([]);
+    // Outlook on Windows ignores max-width, so it keeps a fixed 600px column and a 560px image.
+    expect(html).toContain('<!--[if mso]><table role="presentation" width="600"');
+    expect(html).toMatch(/<!--\[if mso\]><img [^>]*width="560"/);
   });
 
   it('greets with "Hello," when the first name is unknown, and leaves the image out when there is none', () => {
