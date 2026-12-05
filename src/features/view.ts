@@ -8,7 +8,6 @@ import type { FeatureImageInput, FeatureImageView, FeatureInput, FeatureView } f
 import type { Config } from '../config.js';
 import { getFeatureRecord, listFeatureRecords, saveFeature, type FeatureImageRecord, type FeatureRecord, type FeatureSource } from '../db/features-repo.js';
 import type { Store } from '../db/store.js';
-import { escapeHtml } from '../email/render.js';
 import { ApiHttpError } from '../web/api/context.js';
 import { savedPicturePath } from './picture.js';
 
@@ -22,22 +21,6 @@ export function savedPictureUrls(store: Store): Set<string> {
   const urls = new Set<string>();
   for (const record of listFeatureRecords(store)) for (const img of record.images) urls.add(img.url);
   return urls;
-}
-
-const HTML_UNESCAPES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
-
-/**
- * For the email preview inside the app only, never for what is sent: each picture saved on a
- * feature gets its signed same-origin address. Other remote pictures keep theirs and stay blocked
- * by the preview's policy.
- */
-export function previewPictures(html: string, tokenSecret: string, saved: ReadonlySet<string>): string {
-  if (saved.size === 0) return html;
-  return html.replace(/(<img\b[^>]*?\ssrc=")([^"]*)(")/gi, (whole, before: string, raw: string, after: string) => {
-    const url = raw.replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, (ent) => HTML_UNESCAPES[ent] ?? ent);
-    if (url.startsWith('/') || !saved.has(url)) return whole;
-    return `${before}${escapeHtml(savedPicturePath(tokenSecret, url))}${after}`;
-  });
 }
 
 export function imageView(img: FeatureImageRecord, tokenSecret: string): FeatureImageView {

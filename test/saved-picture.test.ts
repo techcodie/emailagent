@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FeatureView } from '../src/api/contract.js';
 import { previewLinks, renderEmail, sampleRecipient } from '../src/email/render.js';
 import { picturePath, pictureSignatureOk, savedPicturePath, signPicture } from '../src/features/picture.js';
-import { previewPictures, saveFeatureInput } from '../src/features/view.js';
+import { saveFeatureInput } from '../src/features/view.js';
 import { addUser, signedIn, testApp } from './helpers/app.js';
 import { campaignInput } from './helpers/inbox.js';
 import { SITE_ROOT, startSiteServer, type SiteServer } from './helpers/site-server.js';
@@ -108,17 +108,6 @@ describe('features list', () => {
 });
 
 describe('email preview pictures', () => {
-  it('rewrite saved feature pictures to the signed address, and leave other remote pictures as they are', () => {
-    const secret = 'a-test-secret-that-is-long-enough-to-use-here';
-    const saved = 'https://www.example.com/img/a.png?w=600&h=400';
-    const html = `<p><img src="${saved.replace(/&/g, '&amp;')}" alt="A"><img src="https://tracker.example.net/p.gif" alt=""><img src="/demo/x.png"></p>`;
-    const out = previewPictures(html, secret, new Set([saved]));
-    expect(out).toContain(`<img src="${savedPicturePath(secret, saved).replace(/&/g, '&amp;')}" alt="A">`);
-    expect(out).toContain('<img src="https://tracker.example.net/p.gif" alt="">');
-    expect(out).toContain('<img src="/demo/x.png">');
-    expect(previewPictures(html, secret, new Set())).toBe(html);
-  });
-
   it('load from the website in the app, as before: the preview keeps the address, as the sent email does', async () => {
     const { app, rt, url } = await withSavedPicture();
     const campaign = rt.store.createCampaign(campaignInput({ image: { id: 'img-1', url, alt: 'Swatches' } }));
