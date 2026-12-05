@@ -8,9 +8,39 @@ import type { FeatureImageInput, FeatureImageView, FeatureInput, FeatureView } f
 import type { Config } from '../config.js';
 import { getFeatureRecord, listFeatureRecords, saveFeature, type FeatureImageRecord, type FeatureRecord, type FeatureSource } from '../db/features-repo.js';
 import type { Store } from '../db/store.js';
+import { escapeHtml } from '../email/render.js';
 import { ApiHttpError } from '../web/api/context.js';
+import { savedPicturePath } from './picture.js';
 
-export function imageView(img: FeatureImageRecord): FeatureImageView {
+/** Demo pictures are the app's own files; any other saved picture is shown at its signed address. */
+export function imagePreview(tokenSecret: string, url: string): string {
+  return url.startsWith('/demo/') ? url : savedPicturePath(tokenSecret, url);
+}
+
+/** Every picture address saved on a feature, whatever its state. */
+export function savedPictureUrls(store: Store): Set<string> {
+  const urls = new Set<string>();
+  for (const record of listFeatureRecords(store)) for (const img of record.images) urls.add(img.url);
+  return urls;
+}
+
+const HTML_UNESCAPES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
+
+/**
+ * For the email preview inside the app only, never for what is sent: each picture saved on a
+ * feature gets its signed same-origin address. Other remote pictures keep theirs and stay blocked
+ * by the preview's policy.
+ */
+export function previewPictures(html: string, tokenSecret: string, saved: ReadonlySet<string>): string {
+  if (saved.size === 0) return html;
+  return html.replace(/(<img\b[^>]*?\ssrc=")([^"]*)(")/gi, (whole, before: string, raw: string, after: string) => {
+    const url = raw.replace(/&(?:amp|lt|gt|quot|#39|#x27);/g, (ent) => HTML_UNESCAPES[ent] ?? ent);
+    if (url.startsWith('/') || !saved.has(url)) return whole;
+    return `${before}${escapeHtml(savedPicturePath(tokenSecret, url))}${after}`;
+  });
+}
+
+export function imageView(img: FeatureImageRecord, tokenSecret: string): FeatureImageView {
   const rights = img.confirmed && img.license ? img.license : 'unconfirmed';
   let problem: string | null = null;
   if (rights === 'unconfirmed') problem = 'Confirm the company owns this image or has a licence for it.';
@@ -19,6 +49,7 @@ export function imageView(img: FeatureImageRecord): FeatureImageView {
   return {
     id: img.id,
     url: img.url,
+    preview: imagePreview(tokenSecret, img.url),
     alt: img.alt,
     owner: img.owner,
     rights,
@@ -39,8 +70,8 @@ function lastSentMap(store: Store): Map<string, { at: string; segment: string }>
   return map;
 }
 
-export function featureView(record: FeatureRecord, last?: { at: string; segment: string }): FeatureView {
-  const images = record.images.map(imageView);
+export function featureView(record: FeatureRecord, tokenSecret: string, last?: { at: string; segment: string }): FeatureView {
+  const images = record.images.map((img) => imageView(img, tokenSecret));
   const live = record.status === 'live';
   let notReadyReason: string | null = null;
   if (!live) notReadyReason = 'Switched off. Turn on "Live" when this feature is ready to show customers.';
@@ -64,14 +95,14 @@ export function featureView(record: FeatureRecord, last?: { at: string; segment:
   };
 }
 
-export function listFeatureViews(store: Store): FeatureView[] {
+export function listFeatureViews(store: Store, tokenSecret: string): FeatureView[] {
   const last = lastSentMap(store);
-  return listFeatureRecords(store).map((r) => featureView(r, last.get(r.id)));
+  return listFeatureRecords(store).map((r) => featureView(r, tokenSecret, last.get(r.id)));
 }
 
-export function featureViewById(store: Store, id: string): FeatureView | null {
+export function featureViewById(store: Store, tokenSecret: string, id: string): FeatureView | null {
   const record = getFeatureRecord(store, id);
-  return record ? featureView(record, lastSentMap(store).get(id)) : null;
+  return record ? featureView(record, tokenSecret, lastSentMap(store).get(id)) : null;
 }
 
 /** "Fabric Library (new)" → "fabric-library-new", unique among existing ids. */
@@ -149,5 +180,5 @@ export function saveFeatureInput(store: Store, cfg: Config, input: FeatureInput,
     },
     actor,
   );
-  return featureView(record, lastSentMap(store).get(record.id));
+  return featureView(record, cfg.tokenSecret, lastSentMap(store).get(record.id));
 }

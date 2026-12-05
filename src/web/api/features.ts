@@ -3,12 +3,13 @@
  * config/features.yaml is imported once. Discovery only proposes: a person ticks what to keep and
  * confirms the rights to each picture before it can ever reach an email.
  */
+import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { FeatureInput } from '../../api/contract.js';
 import { deleteFeature, importFeaturesYamlOnce, setFeatureLive } from '../../db/features-repo.js';
 import { discoverFeatures } from '../../features/discover.js';
-import { fetchPicture, PICTURE_PATH, PICTURE_SEND_MS, pictureSignatureOk, pictureTurn, type Picture } from '../../features/picture.js';
-import { featureViewById, listFeatureViews, saveFeatureInput } from '../../features/view.js';
+import { fetchPicture, PICTURE_PATH, PICTURE_SEND_MS, pictureSignatureOk, pictureTurn, SAVED_PICTURE_PATH, type Picture } from '../../features/picture.js';
+import { featureViewById, listFeatureViews, savedPictureUrls, saveFeatureInput } from '../../features/view.js';
 import type { Runtime } from '../../runtime.js';
 import { log } from '../../util/log.js';
 import { ApiHttpError, parseBody, parseQuery, requireUser, type ApiPlugin } from './context.js';
@@ -66,6 +67,42 @@ const acceptSchema = z.object({
     .max(12),
 });
 
+/**
+ * Fetches one picture from the website under the site's rules and sends it on. One of four places
+ * is held from the fetch until the answer has gone out, or the connection is cut.
+ */
+async function sendPicture(rt: Runtime, reply: FastifyReply, url: string): Promise<FastifyReply> {
+  let free: (() => void) | null = null;
+  let picture: Picture;
+  try {
+    free = await pictureTurn();
+    picture = await fetchPicture(rt.cfg, url);
+  } catch (err) {
+    free?.();
+    log.warn('a feature picture could not be loaded', { reason: err instanceof Error && 'reason' in err ? String(err.reason) : err instanceof Error ? err.name : 'unknown' });
+    throw new ApiHttpError(404, 'not_found', 'That picture could not be loaded from your website.');
+  }
+  const done = free;
+  const res = reply.raw;
+  const timer = setTimeout(() => {
+    res.destroy();
+    done();
+  }, PICTURE_SEND_MS).unref();
+  const finished = (): void => {
+    clearTimeout(timer);
+    done();
+  };
+  res.once('finish', finished);
+  res.once('close', finished);
+  // A client that left during the fetch has no 'close' to come.
+  if (res.destroyed || res.socket?.destroyed) finished();
+  return reply
+    .type(picture.contentType)
+    .header('X-Content-Type-Options', 'nosniff')
+    .header('Cache-Control', 'private, max-age=600')
+    .send(picture.body);
+}
+
 /** Version 1 installs see their YAML features the first time the page opens. */
 function importYaml(rt: Runtime): void {
   try {
@@ -80,14 +117,14 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
 
   ctx.route('GET /api/features', 'viewer', () => {
     importYaml(rt);
-    return listFeatureViews(rt.store);
+    return listFeatureViews(rt.store, rt.cfg.tokenSecret);
   });
 
   ctx.route('POST /api/features', 'approver', (req) => saveFeatureInput(rt.store, rt.cfg, parseBody(featureSchema, req.body), ctx.actor(requireUser(req))));
 
   ctx.route('PATCH /api/features/:id', 'approver', (req) => {
     const id = req.params.id ?? '';
-    const current = featureViewById(rt.store, id);
+    const current = featureViewById(rt.store, rt.cfg.tokenSecret, id);
     if (!current) throw new ApiHttpError(404, 'not_found', 'That feature does not exist.');
     const patch = parseBody(featureSchema.partial(), req.body);
     const merged: FeatureInput = {
@@ -97,7 +134,7 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
       audience: patch.audience ?? current.audience,
       priority: patch.priority ?? current.priority,
       live: patch.live ?? current.live,
-      images: patch.images ?? current.images.map(({ usable: _u, problem: _p, ...img }) => img),
+      images: patch.images ?? current.images.map(({ usable: _u, problem: _p, preview: _v, ...img }) => img),
     };
     return saveFeatureInput(rt.store, rt.cfg, merged, ctx.actor(requireUser(req)), { id });
   });
@@ -106,12 +143,12 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
     const id = req.params.id ?? '';
     const { live } = parseBody(liveSchema, req.body);
     if (!setFeatureLive(rt.store, id, live, ctx.actor(requireUser(req)))) throw new ApiHttpError(404, 'not_found', 'That feature does not exist.');
-    return featureViewById(rt.store, id) as NonNullable<ReturnType<typeof featureViewById>>;
+    return featureViewById(rt.store, rt.cfg.tokenSecret, id) as NonNullable<ReturnType<typeof featureViewById>>;
   });
 
   ctx.route('DELETE /api/features/:id', 'approver', (req) => {
     if (!deleteFeature(rt.store, req.params.id ?? '', ctx.actor(requireUser(req)))) throw new ApiHttpError(404, 'not_found', 'That feature does not exist.');
-    return listFeatureViews(rt.store);
+    return listFeatureViews(rt.store, rt.cfg.tokenSecret);
   });
 
   ctx.route('POST /api/features/discover', 'approver', () => discoverFeatures({ store: rt.store, cfg: rt.cfg, llm: rt.llm }), { rateLimitPerMinute: 4 });
@@ -120,37 +157,17 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
   // only. Only addresses discovery signed are fetched, under the same rules as discovery.
   ctx.raw('GET', PICTURE_PATH, 'approver', async (request, reply) => {
     const { u, s } = parseQuery(pictureQuery, request.query);
-    if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s)) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');
-    // A place is held from the fetch until the answer has gone out, or the connection is cut.
-    let free: (() => void) | null = null;
-    let picture: Picture;
-    try {
-      free = await pictureTurn();
-      picture = await fetchPicture(rt.cfg, u);
-    } catch (err) {
-      free?.();
-      log.warn('a feature picture could not be loaded', { reason: err instanceof Error && 'reason' in err ? String(err.reason) : err instanceof Error ? err.name : 'unknown' });
-      throw new ApiHttpError(404, 'not_found', 'That picture could not be loaded from your website.');
-    }
-    const done = free;
-    const res = reply.raw;
-    const timer = setTimeout(() => {
-      res.destroy();
-      done();
-    }, PICTURE_SEND_MS).unref();
-    const finished = (): void => {
-      clearTimeout(timer);
-      done();
-    };
-    res.once('finish', finished);
-    res.once('close', finished);
-    // A client that left during the fetch has no 'close' to come.
-    if (res.destroyed || res.socket?.destroyed) finished();
-    return reply
-      .type(picture.contentType)
-      .header('X-Content-Type-Options', 'nosniff')
-      .header('Cache-Control', 'private, max-age=600')
-      .send(picture.body);
+    if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s, 'find')) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');
+    return sendPicture(rt, reply, u);
+  });
+
+  // Pictures saved on a feature, for everyone who may see Features: the Features page and the
+  // email previews show them from here. The address must be signed for this route and still saved.
+  ctx.raw('GET', SAVED_PICTURE_PATH, 'viewer', async (request, reply) => {
+    const { u, s } = parseQuery(pictureQuery, request.query);
+    if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s, 'saved')) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');
+    if (!savedPictureUrls(rt.store).has(u)) throw new ApiHttpError(404, 'not_found', 'That picture is no longer saved on a feature.');
+    return sendPicture(rt, reply, u);
   });
 
   ctx.route('POST /api/features/discover/accept', 'approver', (req) => {
@@ -174,6 +191,6 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
         );
       }
     });
-    return listFeatureViews(rt.store);
+    return listFeatureViews(rt.store, rt.cfg.tokenSecret);
   });
 };

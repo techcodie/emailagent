@@ -1193,7 +1193,10 @@ export type ImageRights = 'owned' | 'licensed' | 'unconfirmed';
 
 export interface FeatureImageView {
   id: string;
+  /** The website's own address, as saved and as emails use it. */
   url: string;
+  /** Where the app shows it: a signed same-origin address (the app loads pictures from itself only). */
+  preview: string;
   alt: string;
   owner: string;
   rights: ImageRights;

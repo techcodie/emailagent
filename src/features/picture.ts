@@ -9,6 +9,9 @@
  * (allowed hosts only, no private or loopback addresses, every redirect checked again, a timeout,
  * at most 5 MB), and only JPEG, PNG, WebP, GIF and AVIF are passed on, never SVG: the website's
  * label and the file's first bytes must both say so.
+ *
+ * Pictures already saved on a feature have their own route, /api/features/saved-picture, signed
+ * under a second key: a Find features signature does not open a saved picture, nor the reverse.
  */
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { Config } from '../config.js';
@@ -16,36 +19,50 @@ import { siteFetchOptions } from '../site/reader.js';
 import { safeFetch, type SafeFetchOptions } from '../site/safe-fetch.js';
 
 export const PICTURE_PATH = '/api/features/picture';
+/** Pictures saved on a feature, for anyone who may see Features. */
+export const SAVED_PICTURE_PATH = '/api/features/saved-picture';
 export const PICTURE_MAX_BYTES = 5_000_000;
 const PICTURE_TIMEOUT_MS = 10_000;
 /** SVG can carry script, so it is never among these. */
 export const PICTURE_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
+/** "find": a picture Find features proposed (approvers). "saved": a picture saved on a feature (viewers too). */
+export type PicturePurpose = 'find' | 'saved';
+
+const PURPOSE_INFO: Record<PicturePurpose, string> = { find: 'feature-picture', saved: 'saved-picture' };
+const PURPOSE_PATH: Record<PicturePurpose, string> = { find: PICTURE_PATH, saved: SAVED_PICTURE_PATH };
+
 const keys = new Map<string, Buffer>();
 
-function pictureKey(tokenSecret: string): Buffer {
-  let key = keys.get(tokenSecret);
+function pictureKey(tokenSecret: string, purpose: PicturePurpose): Buffer {
+  const cacheKey = `${purpose}\n${tokenSecret}`;
+  let key = keys.get(cacheKey);
   if (!key) {
-    key = Buffer.from(hkdfSync('sha256', tokenSecret, 'emailagent picture v1', 'feature-picture', 32));
-    keys.set(tokenSecret, key);
+    key = Buffer.from(hkdfSync('sha256', tokenSecret, 'emailagent picture v1', PURPOSE_INFO[purpose], 32));
+    keys.set(cacheKey, key);
   }
   return key;
 }
 
-export function signPicture(tokenSecret: string, url: string): string {
-  return createHmac('sha256', pictureKey(tokenSecret)).update(url).digest('base64url');
+export function signPicture(tokenSecret: string, url: string, purpose: PicturePurpose = 'find'): string {
+  return createHmac('sha256', pictureKey(tokenSecret, purpose)).update(url).digest('base64url');
 }
 
-export function pictureSignatureOk(tokenSecret: string, url: string, given: unknown): boolean {
+export function pictureSignatureOk(tokenSecret: string, url: string, given: unknown, purpose: PicturePurpose = 'find'): boolean {
   if (typeof given !== 'string' || given.length === 0) return false;
-  const a = Buffer.from(signPicture(tokenSecret, url));
+  const a = Buffer.from(signPicture(tokenSecret, url, purpose));
   const b = Buffer.from(given);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The same-origin address the browser loads the picture from. */
-export function picturePath(tokenSecret: string, url: string): string {
-  return `${PICTURE_PATH}?u=${encodeURIComponent(url)}&s=${signPicture(tokenSecret, url)}`;
+export function picturePath(tokenSecret: string, url: string, purpose: PicturePurpose = 'find'): string {
+  return `${PURPOSE_PATH[purpose]}?u=${encodeURIComponent(url)}&s=${signPicture(tokenSecret, url, purpose)}`;
+}
+
+/** The same-origin address of a picture saved on a feature. */
+export function savedPicturePath(tokenSecret: string, url: string): string {
+  return picturePath(tokenSecret, url, 'saved');
 }
 
 /** A picture that was not passed on: not found, not a picture type we allow, too big, refused. */
