@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ContactDetail, ContactsPage, FeatureView, SettingsView, UpdatesPage } from '../src/api/contract.js';
 import { removeDemo, seedDemo } from '../src/demo/index.js';
+import { markRead, unreadCount } from '../src/updates/list.js';
+import { publishUpdate } from '../src/updates/publish.js';
 import { browser } from './helpers/app.js';
 import { freshApp, OWNER } from './helpers/fresh-app.js';
 
@@ -61,6 +63,29 @@ describe('demo data', () => {
     expect(rt.demo).toBe(false);
     expect(rt.cfg.platform.name).toBe('Your company');
     expect(removeDemo(rt, 'test').removed).toBe(0);
+  });
+
+  it('after removal, the next real update is unread and pushed, and no demo campaign notes remain', async () => {
+    const { app, rt } = freshApp();
+    const b = await browser(app);
+    await b.post('/api/setup/owner', OWNER);
+    seedDemo(rt, 'test');
+    rt.reload();
+    const owner = (rt.store.db.prepare('SELECT id FROM users LIMIT 1').get() as Row).id as number;
+    const newest = Number((rt.store.db.prepare('SELECT MAX(id) AS n FROM updates').get() as Row).n);
+    markRead(rt.store, owner, newest);
+    rt.store.setMeta('push_last_update_id', String(newest));
+    const demoCampaign = Number((rt.store.db.prepare('SELECT MIN(id) AS n FROM campaigns').get() as Row).n);
+    rt.store.setMeta(`wave_done_${demoCampaign}`, '2026-12-01:1');
+    rt.store.setMeta(`send_baseline:${demoCampaign}`, '{"sent":10}');
+    expect((await b.post('/api/demo/remove')).statusCode).toBe(200);
+    publishUpdate(rt.store, { kind: 'email.approval_requested', title: 'Waiting for your OK', tone: 'attention', href: '/emails/1' });
+    expect(unreadCount(rt.store, owner)).toBe(1);
+    const pending = rt.store.db.prepare('SELECT COUNT(*) AS n FROM updates WHERE id > ?').get(Number(rt.store.getMeta('push_last_update_id'))) as Row;
+    expect(Number(pending.n)).toBe(1);
+    expect(rt.store.getMeta(`wave_done_${demoCampaign}`)).toBeNull();
+    expect(rt.store.getMeta(`send_baseline:${demoCampaign}`)).toBeNull();
+    expect(Number((rt.store.db.prepare('SELECT COUNT(*) AS n FROM audit_log WHERE campaign_id IS NOT NULL').get() as Row).n)).toBe(0);
   });
 
   it('refuses to load over real contacts', async () => {

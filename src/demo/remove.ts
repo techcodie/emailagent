@@ -25,10 +25,25 @@ const STEPS: readonly string[] = [
   `DELETE FROM settings WHERE key IN ${KEYS('settings')}`,
 ];
 
+/** Worker notes kept per campaign id (see src/send/worker.ts); ids are handed out again later. */
+const CAMPAIGN_META = (id: number): string[] => [`wave_done_${id}`, `send_baseline:${id}`, `late_review:${id}`, `send_day:${id}`];
+
 export function removeDemo(rt: Runtime, actor: string): { removed: number } {
   let removed = 0;
+  const db = rt.store.db;
   rt.store.tx(() => {
-    for (const sql of STEPS) removed += rt.store.db.prepare(sql).run().changes;
+    const campaignIds = (db.prepare(`SELECT id FROM campaigns WHERE id IN ${IDS('campaigns')}`).all() as Array<{ id: number }>).map((r) => r.id);
+    for (const sql of STEPS) removed += db.prepare(sql).run().changes;
+    // SQLite gives the highest free id again, so the next real email or update would reuse a
+    // demo id: its worker notes, audit lines, read marker and push marker must not carry over.
+    for (const id of campaignIds) {
+      for (const key of CAMPAIGN_META(id)) rt.store.deleteMeta(key);
+      db.prepare('DELETE FROM audit_log WHERE campaign_id = ?').run(id);
+    }
+    const newest = Number((db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM updates').get() as { n: number }).n);
+    db.prepare('UPDATE update_reads SET last_read_id = MIN(last_read_id, ?)').run(newest);
+    const pushed = rt.store.getMeta('push_last_update_id');
+    if (pushed !== null && Number(pushed) > newest) rt.store.setMeta('push_last_update_id', String(newest));
     rt.store.db.prepare('DELETE FROM demo_rows').run();
     rt.store.deleteMeta('demo_mode');
     // The real features file (if any) may be imported again now the demo features are gone.
