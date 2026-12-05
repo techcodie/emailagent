@@ -10,7 +10,7 @@ import { Banner, Button, Card, Checkbox, Icon, IconButton, Skeleton, TextField, 
 import { api, setCsrfToken } from '../lib/api.js';
 import { count } from '../lib/format.js';
 import { useApi } from '../lib/hooks.js';
-import { navigate } from '../lib/router.js';
+import { navigate, useQueryParam } from '../lib/router.js';
 import { useSession } from '../lib/session.js';
 import { ImportWizard } from './contacts/ImportWizard.js';
 import { DiscoverPanel } from './features/DiscoverPanel.js';
@@ -89,7 +89,8 @@ function OwnerForm(props: { demo: boolean; needsSetupCode: boolean; onBack: () =
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
+  // A link such as /setup?code=5GQ2-878J fills the setup code in.
+  const [code, setCode] = useState(useQueryParam('code') ?? '');
 
   const submit = (e: Event) => {
     e.preventDefault();
@@ -131,7 +132,7 @@ function OwnerForm(props: { demo: boolean; needsSetupCode: boolean; onBack: () =
             onValue={setCode}
             autoComplete="one-time-code"
             required
-            help="You are not on the computer running the app, so we need the one-time code it printed when it started (also in the data folder, in setup-code.txt)."
+            help="For safety, setting up from a phone or another computer needs this code. It is shown on the computer where the app was started."
             error={saving.fields.setupCode}
           />
         )}
