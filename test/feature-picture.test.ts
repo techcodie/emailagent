@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DiscoverResult } from '../src/api/contract.js';
 import { loadConfig } from '../src/config.js';
-import { fetchPicture, PICTURE_MAX_BYTES, pictureFetchOptions, picturePath, PictureError, pictureSignatureOk, pictureTypeOf, signPicture } from '../src/features/picture.js';
+import { fetchPicture, PICTURE_MAX_BYTES, pictureFetchOptions, picturePath, PictureError, pictureSignatureOk, pictureTypeOf, signPicture, TurnLimiter } from '../src/features/picture.js';
 import { FetchBlockedError } from '../src/site/safe-fetch.js';
 import { addUser, signedIn, testApp } from './helpers/app.js';
 import { testEnv } from './helpers/config.js';
@@ -194,5 +194,38 @@ describe('picture types from the bytes', () => {
     expect(pictureTypeOf(ascii('<!doctype html><script>alert(1)</script>'))).toBeNull();
     expect(pictureTypeOf(ascii('RIFF\0\0\0\0WAVE'))).toBeNull();
     expect(pictureTypeOf(Buffer.alloc(0))).toBeNull();
+  });
+});
+
+describe('fetching pictures a few at a time', () => {
+  it('runs at most the set number at once, queues the rest and refuses past the queue', async () => {
+    const limiter = new TurnLimiter(2, 2);
+    let running = 0;
+    let most = 0;
+    const releases: Array<() => void> = [];
+    const job = () =>
+      limiter.run(async () => {
+        running++;
+        most = Math.max(most, running);
+        await new Promise<void>((resolve) => releases.push(resolve));
+        running--;
+        return 'done';
+      });
+    const jobs = [job(), job(), job(), job()];
+    const refused = await job().catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(PictureError);
+    expect((refused as PictureError).reason).toBe('busy');
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    await settle();
+    expect(running).toBe(2);
+    while (releases.length > 0 || running > 0) {
+      releases.shift()?.();
+      await settle();
+    }
+    expect(await Promise.all(jobs)).toEqual(['done', 'done', 'done', 'done']);
+    expect(most).toBe(2);
+    // A job that fails gives its place back too.
+    await expect(limiter.run(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
+    expect(await limiter.run(async () => 'again')).toBe('again');
   });
 });
