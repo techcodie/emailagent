@@ -48,6 +48,18 @@ describe('bounce reports in the mailbox', () => {
     expect(events(rt)).toEqual([]);
   });
 
+  it('ignores a forged report that returns none of our Message-IDs, even about a contact', async () => {
+    const { rt, mailbox } = inboxSetup();
+    const forged = rawBounce({ recipient: 'ravi@example.org', status: '5.1.1', originalMessageId: 'made-up@attacker.example' }).replace(
+      'From: Mail Delivery System <MAILER-DAEMON@mail.example.com>',
+      'From: Mail Delivery System <mailer-daemon@attacker.example>',
+    );
+    mailbox.deliver(forged);
+    await checkMailboxNow(rt);
+    expect(rt.store.isSuppressed('ravi@example.org')).toBe(false);
+    expect(events(rt)).toEqual([]);
+  });
+
   it('hard bounces count towards the automatic pause', async () => {
     const { rt, mailbox, campaignId } = inboxSetup();
     rt.store.db.prepare("UPDATE campaigns SET status = 'sending', send_at = '2026-12-08T08:55:00.000Z' WHERE id = ?").run(campaignId);
