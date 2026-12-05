@@ -331,7 +331,7 @@ export function unsendableReason(feature: Feature): string | null {
   if (feature.status !== 'live') return `"${feature.name}" is ${feature.status}; only live features are emailed.`;
   if (parseHttpUrl(feature.url) === null) return `"${feature.name}" has no public page address.`;
   if (eligibleImages(feature).length === 0) {
-    return `"${feature.name}" has no approved image (owned or licensed, not AI-made, and people only with a signed release). Add one to the features file first.`;
+    return `"${feature.name}" has no approved image (owned or licensed, not AI-made, and people only with a signed release). Add one in Features first.`;
   }
   return null;
 }

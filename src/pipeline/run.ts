@@ -271,7 +271,7 @@ function chooseFeature(deps: RunDeps, features: readonly Feature[], opts: DraftO
 
   if (opts.featureId !== undefined) {
     const feature = features.find((f) => f.id === opts.featureId);
-    if (!feature) return fail('failed', `There is no feature "${opts.featureId}" in the features file.`);
+    if (!feature) return fail('failed', `There is no feature "${opts.featureId}" in Features.`);
     const unsendable = unsendableReason(feature);
     if (unsendable) return fail('failed', unsendable);
     if (wanted !== undefined && !feature.audience.includes(wanted)) {
@@ -298,9 +298,12 @@ function chooseFeature(deps: RunDeps, features: readonly Feature[], opts: DraftO
   const segment = pick ? cfg.segments.find((s) => s.id === pick.segment) : undefined;
   if (!pick || !segment || (wanted !== undefined && pick.segment !== wanted)) {
     const forWhom = wanted ? ` for ${segmentLabel(cfg, wanted)}` : '';
+    const anyLive = features.some((f) => unsendableReason(f) === null);
     return fail(
       'blocked',
-      `No live feature is due${forWhom}: every live feature with an approved image went to its groups within the last ${cfg.rules.repeatGapWeeks} weeks, or none is live. Add a feature to the features file, or wait.`,
+      anyLive
+        ? `Every feature that is ready${forWhom} was in an email in the last ${cfg.rules.repeatGapWeeks} weeks. Add another feature in Features, or wait a week.`
+        : `There is no feature ready to write about yet${forWhom}. Add one in Features, with a picture you own, switch it on, then press Draft now again.`,
     );
   }
   return { ok: true, feature: pick.feature, segment, reason: pick.reason, repeatNote: null };
@@ -428,7 +431,7 @@ async function usableImages(deps: RunDeps, feature: Feature): Promise<{ images: 
 async function chosenImage(deps: RunDeps, feature: Feature, imageId: string, alt: string | undefined): Promise<ImageRef> {
   const id = imageId.trim();
   const listed = feature.images.find((i) => i.id === id);
-  if (!listed) throw new Error(`"${feature.name}" has no image "${id}" in the features file.`);
+  if (!listed) throw new Error(`"${feature.name}" has no picture "${id}" in Features.`);
   if (!eligibleImages(feature).includes(listed)) {
     throw new Error(`Image "${id}" is not cleared for email (it must be owned or licensed, not AI-made, and show people only with a release).`);
   }
