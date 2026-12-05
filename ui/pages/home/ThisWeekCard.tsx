@@ -41,7 +41,7 @@ export function ThisWeekCard(props: { week: ThisWeek; onChanged: () => void }) {
       <div class="stack-sm">
         <span class="week-eyebrow">This week</span>
         <h2 class="week-headline">
-          {week.headline}
+          <Headline text={week.headline} />
           {offerDraft && (
             <>
               {' '}
@@ -68,5 +68,20 @@ export function ThisWeekCard(props: { week: ThisWeek; onChanged: () => void }) {
         {week.nextDraftAt && <span class="muted">Next draft: {formatDateTime(week.nextDraftAt)}</span>}
       </div>
     </Card>
+  );
+}
+
+/** "Waiting for your OK on “Subject”": the quoted subject goes on its own lighter line. */
+function Headline(props: { text: string }) {
+  const m = /^(.*?)\s*(“[^”]+”)(.*)$/.exec(props.text);
+  if (!m || !m[1]) return <>{props.text}</>;
+  return (
+    <>
+      {m[1]}
+      <span class="week-headline-subject">
+        {m[2]}
+        {m[3]}
+      </span>
+    </>
   );
 }

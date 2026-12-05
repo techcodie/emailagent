@@ -12,6 +12,7 @@
 .week-card .card-body { display: flex; flex-direction: column; gap: var(--s5); }
 .week-eyebrow { font-size: var(--t1); font-weight: var(--w-semibold); color: var(--brand-strong); text-transform: uppercase; letter-spacing: 0.06em; }
 .week-headline { font-size: var(--t4); line-height: 1.3; letter-spacing: -0.01em; max-width: 46ch; text-wrap: balance; }
+.week-headline-subject { display: block; margin-top: 4px; font-size: var(--t3); font-weight: var(--w-regular); color: var(--text-2); letter-spacing: 0; }
 .week-offer { color: var(--text-2); font-weight: var(--w-medium); }
 .week-action { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
 .week-action .muted { font-size: var(--t1); }
