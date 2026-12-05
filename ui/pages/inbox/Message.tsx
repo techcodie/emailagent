@@ -28,9 +28,9 @@ export function Message(props: { m: ThreadMessage; companyName: string }) {
   return (
     <article class={`msg ${ours ? 'msg-ours' : 'msg-theirs'} ${m.kind === 'auto' ? 'msg-auto' : ''}`} aria-label={`${ours ? 'Sent' : 'From'} ${who}`}>
       <header class="msg-head">
-        <span class="msg-who truncate">
+        <span class="msg-who">
           {ours && <Icon name={m.kind === 'campaign' ? 'mail' : 'reply'} size="sm" />}
-          {who}
+          <span class="truncate">{who}</span>
         </span>
         <time class="msg-time" dateTime={m.at}>
           {formatDateTime(m.at)}

@@ -27,7 +27,8 @@ export function StageChip(props: { stage: EmailStage }) {
 
 export const STATE_TEXT: Record<RecipientState, { text: string; tone: Tone }> = {
   queued: { text: 'Waiting to send', tone: 'neutral' },
-  sent: { text: 'Sent', tone: 'neutral' },
+  // "Sent" is the total on the Numbers card; here it means no delivery news has come back yet.
+  sent: { text: 'No delivery news yet', tone: 'neutral' },
   delivered: { text: 'Delivered', tone: 'neutral' },
   clicked: { text: 'Clicked', tone: 'info' },
   replied: { text: 'Replied', tone: 'good' },

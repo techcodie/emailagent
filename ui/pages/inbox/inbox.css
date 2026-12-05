@@ -107,7 +107,9 @@
 .msg-ours { align-self: flex-end; background: var(--surface-sunken); border-color: transparent; }
 .msg-auto { opacity: 0.85; }
 .msg-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); }
-.msg-who { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--w-semibold); font-size: var(--t2); }
+.msg-who { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--w-semibold); font-size: var(--t2); min-width: 0; max-width: 100%; }
+/* On a phone the date goes under the sender, so "Rangmanch Costumes · weekly email" fits; a longer name ends in "…". */
+@media (max-width: 599px) { .msg-head { flex-wrap: wrap; row-gap: 2px; } .msg-who { flex-basis: 100%; } }
 .msg-time { color: var(--text-3); font-size: var(--t1); white-space: nowrap; }
 .msg-label { margin-bottom: var(--s2); }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t2); line-height: 1.55; color: var(--text); }
