@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { assertPublicHost } from '../src/inbox/imap-mailbox.js';
+import { assertPublicHost, imapOptions } from '../src/inbox/imap-mailbox.js';
 import { MailboxError } from '../src/inbox/mailbox.js';
 import { setMailboxFactory, testMailbox } from '../src/inbox/service.js';
 import { inboxSetup } from './helpers/inbox.js';
@@ -31,5 +31,19 @@ describe('mail servers inside the network are refused', () => {
     const { rt } = inboxSetup();
     const result = await testMailbox(rt, { host: 'imap.example.com', port: 993, security: 'tls', username: 'someone-new@example.com', sameAsSmtp: false });
     expect(result).toMatchObject({ ok: false, message: 'The inbox password is missing.' });
+  });
+});
+
+describe('encryption of the inbox connection', () => {
+  const base = { host: 'imap.example.com', user: 'hello@example.com', pass: 'made-up-password', folder: 'INBOX' };
+
+  it('requires the STARTTLS upgrade when the connection does not start with TLS', () => {
+    expect(imapOptions({ ...base, port: 143, secure: false })).toMatchObject({ secure: false, doSTARTTLS: true });
+  });
+
+  it('uses TLS from the start on port 993, without STARTTLS', () => {
+    const options = imapOptions({ ...base, port: 993, secure: true });
+    expect(options.secure).toBe(true);
+    expect(options.doSTARTTLS).toBeUndefined();
   });
 });

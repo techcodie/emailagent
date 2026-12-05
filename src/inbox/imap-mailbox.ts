@@ -9,6 +9,9 @@ import type { ImapSettings } from '../config.js';
 import { isPrivateAddress } from '../site/safe-fetch.js';
 import { MAX_RAW_BYTES, MailboxError, type Mailbox, type RawMail } from './mailbox.js';
 
+/** The options type is not exported by the package entry, so it is read off the constructor. */
+type ImapFlowOptions = NonNullable<ConstructorParameters<typeof ImapFlow>[0]>;
+
 export interface ImapMailboxOptions {
   /** Tests and local mail servers only: allow hosts on this computer or a private network. */
   allowPrivate: boolean;
@@ -25,18 +28,7 @@ export class ImapMailbox implements Mailbox {
 
   async connect(): Promise<void> {
     await assertPublicHost(this.settings.host, this.opts.allowPrivate);
-    const client = new ImapFlow({
-      host: this.settings.host,
-      port: this.settings.port,
-      secure: this.settings.secure,
-      auth: { user: this.settings.user, pass: this.settings.pass },
-      // imapflow logs every command, which would include addresses and subjects.
-      logger: false,
-      disableAutoIdle: true,
-      connectionTimeout: 20_000,
-      greetingTimeout: 20_000,
-      socketTimeout: 60_000,
-    });
+    const client = new ImapFlow(imapOptions(this.settings));
     // An idle connection that drops emits 'error'; without a listener that would end the process.
     client.on('error', () => undefined);
     try {
@@ -108,6 +100,27 @@ export class ImapMailbox implements Mailbox {
     if (!this.client) throw new MailboxError('The mailbox is not connected.');
     return this.client;
   }
+}
+
+/**
+ * The connection options. Without `secure` the connection must upgrade with STARTTLS: left to
+ * imapflow's default, an attacker on the path could strip the server's offer and the password
+ * would cross the wire in clear.
+ */
+export function imapOptions(settings: ImapSettings): ImapFlowOptions {
+  return {
+    host: settings.host,
+    port: settings.port,
+    secure: settings.secure,
+    ...(settings.secure ? {} : { doSTARTTLS: true }),
+    auth: { user: settings.user, pass: settings.pass },
+    // imapflow logs every command, which would include addresses and subjects.
+    logger: false,
+    disableAutoIdle: true,
+    connectionTimeout: 20_000,
+    greetingTimeout: 20_000,
+    socketTimeout: 60_000,
+  };
 }
 
 /** Settings could point at an internal address; refuse those unless explicitly allowed. */
