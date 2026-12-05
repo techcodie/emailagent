@@ -19,6 +19,7 @@ import { isEmail } from '../config.js';
 import type { Runtime } from '../runtime.js';
 import type { ConsentInput } from '../types.js';
 import { normalizeEmail } from '../util/crypto.js';
+import { localDay } from '../util/time.js';
 import { ApiHttpError } from '../web/api/context.js';
 import { contactHistory, contactThreads, doNotEmailReason } from './history.js';
 
@@ -147,9 +148,14 @@ function requireDetail(rt: Runtime, id: number): ContactDetail {
 
 /** A consent record from the app: a real date not in the future, a method and where the proof is. */
 export function consentFromBody(rt: Runtime, body: ConsentInputBody): ConsentInput {
-  const at = Date.parse(body.at);
-  if (!Number.isFinite(at)) throw new ApiHttpError(400, 'bad_request', 'Please give the date they agreed.', { 'consent.at': 'Please give a date.' });
-  if (at > rt.now().getTime() + 60_000) {
+  const parsed = Date.parse(body.at);
+  if (!Number.isFinite(parsed)) throw new ApiHttpError(400, 'bad_request', 'Please give the date they agreed.', { 'consent.at': 'Please give a date.' });
+  const now = rt.now();
+  // "Today" chosen in the morning arrives as today at noon: still today in the company's time
+  // zone, so it is recorded as now rather than refused as the future.
+  const today = localDay(now, rt.cfg.schedule.timezone);
+  const at = parsed > now.getTime() && localDay(new Date(parsed), rt.cfg.schedule.timezone) === today ? now.getTime() : parsed;
+  if (at > now.getTime() + 60_000) {
     throw new ApiHttpError(400, 'bad_request', 'The date they agreed cannot be in the future.', { 'consent.at': 'This date is in the future.' });
   }
   if (!body.proof.trim()) throw new ApiHttpError(400, 'bad_request', 'Please say where the proof is kept.', { 'consent.proof': 'Please say where the proof is kept.' });

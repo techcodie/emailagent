@@ -122,3 +122,18 @@ describe('contacts import wizard', () => {
     expect(res.statusCode).toBe(413);
   });
 });
+
+describe('the date someone agreed', () => {
+  it('accepts today chosen in the morning in India, sent as today at noon', async () => {
+    const { loadConfig } = await import('../src/config.js');
+    const { createRuntime } = await import('../src/runtime.js');
+    const { MemoryTransport } = await import('../src/send/transport.js');
+    const { consentFromBody } = await import('../src/contacts/service.js');
+    const { memoryStore, testEnv } = await import('./helpers/config.js');
+    const nineAm = new Date('2026-12-05T03:30:00.000Z');
+    const rt = createRuntime({ cfg: loadConfig(testEnv({ TIMEZONE: 'Asia/Kolkata' })), store: memoryStore(), transport: new MemoryTransport(), llm: null, now: () => nineAm });
+    const todayNoon = new Date('2026-12-05T12:00:00+05:30').toISOString();
+    expect(consentFromBody(rt, { method: 'form', at: todayNoon, proof: 'Signup form' }).consentedAt).toBe(nineAm.toISOString());
+    expect(() => consentFromBody(rt, { method: 'form', at: new Date('2026-12-06T12:00:00+05:30').toISOString(), proof: 'Signup form' })).toThrow(/future/);
+  });
+});

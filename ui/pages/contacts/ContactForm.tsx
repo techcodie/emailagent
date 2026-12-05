@@ -14,8 +14,16 @@ const METHODS: Array<{ value: ConsentMethodView; label: string }> = [
   { value: 'other', label: 'Another way, with written proof' },
 ];
 
+/** Today on the person's own calendar (the UTC date is yesterday before 05:30 in India). */
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Today means now; another day means that day at noon, safely inside it in any time zone. */
+function agreedAt(date: string): string {
+  return date === today() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
 }
 
 /** The consent fields, shared by "Add a contact" and "Record consent". */
@@ -24,7 +32,7 @@ export function useConsentFields() {
   const [date, setDate] = useState(today());
   const [proof, setProof] = useState('');
   const [where, setWhere] = useState('');
-  const body = (): ConsentInputBody => ({ method, at: new Date(`${date}T12:00:00`).toISOString(), proof: proof.trim(), ...(where.trim() ? { where: where.trim() } : {}) });
+  const body = (): ConsentInputBody => ({ method, at: agreedAt(date), proof: proof.trim(), ...(where.trim() ? { where: where.trim() } : {}) });
   const render = (fields: Record<string, string>) => (
     <div class="form-grid">
       <Select label="How they agreed" value={method} options={METHODS} onValue={setMethod} />
