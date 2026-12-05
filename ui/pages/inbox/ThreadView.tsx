@@ -20,6 +20,8 @@ export function ThreadView(props: {
   backHref: string;
   focusKey: number;
   onChange: (d: ThreadDetail) => void;
+  /** The next conversation that needs a reply, offered once this one is answered. */
+  next?: { href: string; name: string } | null;
 }) {
   const { detail } = props;
   const canAct = useCan('approver');
@@ -128,7 +130,7 @@ export function ThreadView(props: {
       </div>
 
       {canAct ? (
-        <ReplyEditor detail={detail} onChange={props.onChange} focusKey={props.focusKey} />
+        <ReplyEditor detail={detail} onChange={props.onChange} focusKey={props.focusKey} next={props.next ?? null} />
       ) : (
         <p class="muted thread-viewer-note">You can read this conversation. People with the approver role can answer it.</p>
       )}

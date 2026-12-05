@@ -8,7 +8,7 @@ import { Banner, Button, ConfirmDialog, Icon, TextArea, useToast } from '../../c
 import { api, errorMessage } from '../../lib/api.js';
 import { useIsDesktop } from '../../lib/hooks.js';
 
-export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadDetail) => void; focusKey: number }) {
+export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadDetail) => void; focusKey: number; next?: { href: string; name: string } | null }) {
   const { detail } = props;
   const toast = useToast();
   const isDesktop = useIsDesktop();
@@ -81,9 +81,16 @@ export function ReplyEditor(props: { detail: ThreadDetail; onChange: (d: ThreadD
           <h2>Reply sent to {sentTo}</h2>
           <p class="muted">It is in the conversation above. Any answer they send will show up here.</p>
         </div>
-        <Button size="sm" variant="secondary" icon="reply" onClick={() => setSentTo(null)}>
-          Write another
-        </Button>
+        <div class="reply-sent-actions">
+          <Button size="sm" variant={props.next ? 'quiet' : 'secondary'} icon="reply" onClick={() => setSentTo(null)}>
+            Write another
+          </Button>
+          {props.next && (
+            <Button size="sm" variant="primary" iconRight="arrow-right" href={props.next.href}>
+              Next: {props.next.name}
+            </Button>
+          )}
+        </div>
       </section>
     );
   }

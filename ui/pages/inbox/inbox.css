@@ -153,6 +153,8 @@
 .reply-sent > svg { color: var(--good-text); flex: 0 0 auto; }
 .reply-sent h2 { font-size: var(--t3); }
 .reply-sent p { font-size: var(--t1); margin-top: 2px; }
+.reply-sent-actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
+.reply-sent { animation: pop-in var(--d-mid) var(--ease); }
 .reply-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
 .reply-head h2 { font-size: var(--t3); }
 .reply-by { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t1); color: var(--text-2); }
@@ -175,10 +177,12 @@
   .thread-tools { width: 100%; flex-wrap: nowrap; }
   .thread-tools > .btn { flex: 1 1 auto; justify-content: center; }
   .reply-sent { flex-wrap: wrap; }
+  .reply-sent-actions { width: 100%; }
+  .reply-sent-actions .btn-primary { flex: 1 1 auto; justify-content: center; }
   .reply { padding: var(--s3); }
   .reply-actions .btn-primary { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .msg, .inbox-row-link { animation: none; transition: none; }
+  .msg, .inbox-row-link, .reply-sent { animation: none; transition: none; }
 }

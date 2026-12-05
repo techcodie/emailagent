@@ -119,6 +119,14 @@ export default function Page(props: { params: Record<string, string> }) {
     }
   };
 
+  // After a reply is sent, the next conversation that still needs one is a tap away.
+  const nextUp = (() => {
+    const index = items.findIndex((t) => t.id === threadId);
+    const waiting = (t: ThreadListItem) => t.id !== threadId && t.needsReply && !t.done;
+    const next = items.slice(index + 1).find(waiting) ?? items.find(waiting);
+    return next ? { href: threadHref(next.id, filter), name: next.contactName ?? next.contactEmail } : null;
+  })();
+
   const move = (step: 1 | -1) => {
     const index = items.findIndex((t) => t.id === threadId);
     const next = items[index === -1 ? 0 : Math.min(Math.max(index + step, 0), items.length - 1)];
@@ -169,7 +177,7 @@ export default function Page(props: { params: Record<string, string> }) {
           />
         )}
         {showThread ? (
-          <ThreadView detail={detail} error={detailError} backHref={backHref} focusKey={focusKey} onChange={onChange} />
+          <ThreadView detail={detail} error={detailError} backHref={backHref} focusKey={focusKey} onChange={onChange} next={nextUp} />
         ) : (
           isDesktop && (
             <section class="thread thread-placeholder" aria-hidden="true">
