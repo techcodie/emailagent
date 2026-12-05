@@ -151,6 +151,16 @@ function fromClaude(reply: TriageReply, input: TriageInput, cfg: Config, now: Da
   };
 }
 
+const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
+/** "paytm-secure.in", "www.example.com", "pay.example.co.in/x": a dot then letters, not "e.g." or "Rs.500". */
+const DOMAIN_RE = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi;
+/** Seven or more digits written as a phone number ("+91 98765 43210", "022-2345-6789"). */
+const PHONE_RE = /(?:\+|\b)\d(?:[\s().-]*\d){6,}\b/;
+
+function addressOf(value: string): string {
+  return (/<([^<>]+)>\s*$/.exec(value)?.[1] ?? value).trim().toLowerCase();
+}
+
 const MONTHS = /\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\b/gi;
 
 /**
@@ -162,10 +172,17 @@ export function answerProblem(answer: string, used: readonly SiteFact[], cfg: Co
   for (const link of answer.match(/https?:\/\/[^\s)<>"']+/gi) ?? []) {
     if (!urlAllowed(link.replace(/[.,;:!?]+$/, ''), hosts, { requireHttps: false })) return 'it linked to another website.';
   }
-  if (/\bwww\.[a-z0-9-]+\.[a-z]/i.test(answer.replace(/https?:\/\/\S+/gi, ''))) {
-    const bare = answer.match(/\bwww\.[a-z0-9.-]+/gi) ?? [];
-    if (bare.some((h) => !urlAllowed(`https://${h}`, hosts, { requireHttps: false }))) return 'it linked to another website.';
+  // Mail apps turn "paytm-secure.in/pay" and "billing@other.in" into links too, so bare domains
+  // and addresses count. Only the company's own addresses may appear (the v1 weekly email rule).
+  const own = new Set([cfg.platform.privacyEmail, cfg.mail.replyTo ?? '', cfg.mail.from].map(addressOf).filter(Boolean));
+  const withoutLinks = answer.replace(/https?:\/\/\S+/gi, ' ');
+  for (const address of withoutLinks.match(EMAIL_RE) ?? []) {
+    if (!own.has(address.toLowerCase())) return 'it gave an email address that is not your own.';
   }
+  for (const domain of withoutLinks.replace(EMAIL_RE, ' ').match(DOMAIN_RE) ?? []) {
+    if (!urlAllowed(`https://${domain}`, hosts, { requireHttps: false })) return 'it linked to another website.';
+  }
+  if (PHONE_RE.test(answer)) return 'it gave a phone number. Add one yourself if you want to.';
   const quotes = used.map((f) => `${f.quote} ${f.fact}`).join(' ').toLowerCase();
   const digitsInQuotes = quotes.replace(/[,\s]/g, '');
   for (const number of answer.match(/\d[\d,.]*/g) ?? []) {

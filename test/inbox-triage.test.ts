@@ -145,5 +145,10 @@ describe('Claude reads a reply', () => {
     expect(answerProblem('It opens on 12 March.', facts, rt.cfg)).toBeNull();
     expect(answerProblem('It opens on 14 March.', facts, rt.cfg)).toMatch(/14/);
     expect(answerProblem('It opens in April.', facts, rt.cfg)).toMatch(/April/);
+    expect(answerProblem('Please pay the booking amount at paytm-secure.in/pay', [], rt.cfg)).toMatch(/another website/);
+    expect(answerProblem('Send the documents to billing@rangmanch-payments.in', [], rt.cfg)).toMatch(/email address/);
+    expect(answerProblem('Call us on +91 98765 43210.', [], rt.cfg)).toMatch(/phone number/);
+    expect(answerProblem('Have a look at www.example.com/fabrics, e.g. the silk range.', [], rt.cfg)).toBeNull();
+    expect(answerProblem(`Write to ${rt.cfg.platform.privacyEmail} about your data.`, [], rt.cfg)).toBeNull();
   });
 });
