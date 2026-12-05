@@ -136,7 +136,7 @@ export function DiscoverPanel(props: { onSaved: (features: FeatureView[]) => voi
                           return (
                             <div class="rights-row" key={img.url}>
                               <div class="thumb">
-                                <img src={img.url} alt={img.alt} loading="lazy" />
+                                <img src={img.preview} alt={img.alt} loading="lazy" />
                               </div>
                               <div class="stack-sm">
                                 <Checkbox label="Use this picture: we own it or have a licence" checked={choice.use} onChecked={(v) => updateImage(p.key, img.url, { use: v })} />

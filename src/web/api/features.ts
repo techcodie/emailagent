@@ -7,10 +7,11 @@ import { z } from 'zod';
 import type { FeatureInput } from '../../api/contract.js';
 import { deleteFeature, importFeaturesYamlOnce, setFeatureLive } from '../../db/features-repo.js';
 import { discoverFeatures } from '../../features/discover.js';
+import { fetchPicture, PICTURE_PATH, pictureSignatureOk, type Picture } from '../../features/picture.js';
 import { featureViewById, listFeatureViews, saveFeatureInput } from '../../features/view.js';
 import type { Runtime } from '../../runtime.js';
 import { log } from '../../util/log.js';
-import { ApiHttpError, parseBody, requireUser, type ApiPlugin } from './context.js';
+import { ApiHttpError, parseBody, parseQuery, requireUser, type ApiPlugin } from './context.js';
 
 const imageSchema = z.object({
   id: z.string().max(80).optional(),
@@ -34,6 +35,8 @@ const featureSchema = z.object({
 });
 
 const liveSchema = z.object({ live: z.boolean() });
+
+const pictureQuery = z.object({ u: z.string().min(1).max(2000), s: z.string().max(128).optional() });
 
 const acceptSchema = z.object({
   items: z
@@ -112,6 +115,25 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
   });
 
   ctx.route('POST /api/features/discover', 'approver', () => discoverFeatures({ store: rt.store, cfg: rt.cfg, llm: rt.llm }), { rateLimitPerMinute: 4 });
+
+  // The pictures discovery proposed, through the app: the app's pages load pictures from the app
+  // only. Only addresses discovery signed are fetched, under the same rules as discovery.
+  ctx.raw('GET', PICTURE_PATH, 'approver', async (request, reply) => {
+    const { u, s } = parseQuery(pictureQuery, request.query);
+    if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s)) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');
+    let picture: Picture;
+    try {
+      picture = await fetchPicture(rt.cfg, u);
+    } catch (err) {
+      log.warn('a feature picture could not be loaded', { reason: err instanceof Error && 'reason' in err ? String(err.reason) : err instanceof Error ? err.name : 'unknown' });
+      throw new ApiHttpError(404, 'not_found', 'That picture could not be loaded from your website.');
+    }
+    return reply
+      .type(picture.contentType)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cache-Control', 'private, max-age=600')
+      .send(picture.body);
+  });
 
   ctx.route('POST /api/features/discover/accept', 'approver', (req) => {
     const actor = ctx.actor(requireUser(req));

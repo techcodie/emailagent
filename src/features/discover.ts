@@ -16,6 +16,7 @@ import { readPage } from '../site/reader.js';
 import { safeFetch, type SafeFetchOptions } from '../site/safe-fetch.js';
 import type { PageContent } from '../types.js';
 import { log } from '../util/log.js';
+import { picturePath } from './picture.js';
 
 const MAX_PAGES = 25;
 const MAX_PROPOSALS = 12;
@@ -137,9 +138,13 @@ async function readAll(deps: DiscoverDeps, urls: string[], notes: string[]): Pro
   return pages;
 }
 
-/** Pictures from the page itself: https, the site's own hosts, JPEG, PNG or GIF, at most 4. */
-function candidateImages(cfg: Config, page: PageContent): Array<{ url: string; alt: string }> {
-  const out: Array<{ url: string; alt: string }> = [];
+/**
+ * Pictures from the page itself: https, the site's own hosts, JPEG, PNG or GIF, at most 4. Each
+ * carries a signed same-origin `preview` address, because the app's pages load pictures from the
+ * app only.
+ */
+function candidateImages(cfg: Config, page: PageContent): FeatureProposal['images'] {
+  const out: FeatureProposal['images'] = [];
   for (const img of page.images) {
     let url: URL;
     try {
@@ -151,7 +156,7 @@ function candidateImages(cfg: Config, page: PageContent): Array<{ url: string; a
     const hostOk = cfg.site.allowedHosts.some((h) => (h.startsWith('*.') ? url.hostname.endsWith(h.slice(1)) : url.hostname === h));
     if (!httpsOk || !hostOk || !/\.(jpe?g|png|gif)$/i.test(url.pathname)) continue;
     if (out.some((o) => o.url === url.toString())) continue;
-    out.push({ url: url.toString(), alt: img.alt.slice(0, 200) });
+    out.push({ url: url.toString(), alt: img.alt.slice(0, 200), preview: picturePath(cfg.tokenSecret, url.toString()) });
     if (out.length >= IMAGES_PER_PAGE) break;
   }
   return out;

@@ -17,6 +17,9 @@
  *   /headers            the request headers as JSON
  *   /charset/header     Latin-1 page with the charset in the Content-Type header
  *   /charset/meta       Latin-1 page with the charset only in <meta>
+ *   /picture/big.png    6 MB sent as image/png in chunks without a Content-Length
+ *   /picture/logo.svg   an SVG picture (image/svg+xml)
+ *   /picture/page.png   an HTML page at a picture's address (text/html)
  */
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -81,8 +84,8 @@ async function readStatic(pathname: string): Promise<{ path: string; body: Buffe
 }
 
 /** Writes `total` bytes in chunks, respecting back-pressure, without a Content-Length. */
-function sendBig(res: ServerResponse, total: number): void {
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+function sendBig(res: ServerResponse, total: number, type = 'text/html; charset=utf-8'): void {
+  res.writeHead(200, { 'content-type': type });
   res.on('error', () => undefined);
   const chunk = Buffer.alloc(64 * 1024, 'a');
   let sent = 0;
@@ -145,6 +148,12 @@ export async function startSiteServer(): Promise<SiteServer> {
         return send(req, res, 200, 'text/html; charset=iso-8859-1', Buffer.from(LATIN1_PAGE, 'latin1'));
       case '/charset/meta':
         return send(req, res, 200, 'text/html', Buffer.from(`<meta charset="windows-1252">${LATIN1_PAGE}`, 'latin1'));
+      case '/picture/big.png':
+        return sendBig(res, 6 * 1024 * 1024, 'image/png');
+      case '/picture/logo.svg':
+        return send(req, res, 200, 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
+      case '/picture/page.png':
+        return send(req, res, 200, 'text/html; charset=utf-8', await fabricPage());
       default:
         break;
     }

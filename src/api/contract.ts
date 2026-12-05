@@ -1257,8 +1257,12 @@ export interface FeatureProposal {
   name: string;
   url: string;
   description: string;
-  /** Candidate images found on the page (same site only). */
-  images: Array<{ url: string; alt: string }>;
+  /**
+   * Candidate images found on the page (same site only). `url` is what is saved when ticked;
+   * `preview` is the same picture through the app (GET /api/features/picture, signed), which is
+   * what the page shows, since the app's pages load pictures from the app only.
+   */
+  images: Array<{ url: string; alt: string; preview: string }>;
   alreadyAdded: boolean;
 }
 
@@ -1515,6 +1519,8 @@ export interface RawEndpoints {
   'GET /api/emails/:id/preview': { access: 'viewer'; query: { size: 'desktop' | 'phone' }; contentType: 'text/html' };
   /** Sanitised HTML of an incoming message for a sandboxed iframe. Remote images only with `images=1`. */
   'GET /api/inbox/messages/:id/html': { access: 'viewer'; query: { images?: '1' }; contentType: 'text/html' };
+  /** A picture that "Find features" proposed, fetched from the website under the site's rules. `s` signs `u`. JPEG, PNG, WebP, GIF or AVIF only. */
+  'GET /api/features/picture': { access: 'approver'; query: { u: string; s: string }; contentType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'image/avif' };
   /** The contacts as CSV, in the v1 import format. */
   'GET /api/contacts/export': { access: 'owner'; query: ContactsExportQuery; contentType: 'text/csv' };
   /** The company logo. */

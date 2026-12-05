@@ -18,7 +18,8 @@ const OUTLOOK_UNSAFE_TYPES: Record<string, string> = {
   'image/svg+xml': 'SVG',
 };
 
-function siteFetchOptions(cfg: Config, extra: Partial<SafeFetchOptions> = {}): SafeFetchOptions {
+/** The site's guarded fetch rules: its allow list, and private addresses only when ALLOW_PRIVATE_FETCH is on. */
+export function siteFetchOptions(cfg: Config, extra: Partial<SafeFetchOptions> = {}): SafeFetchOptions {
   return {
     allowedHosts: cfg.site.allowedHosts,
     allowPrivate: cfg.site.allowPrivateFetch,
