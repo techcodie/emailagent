@@ -1,6 +1,6 @@
 /** The left pane: filter tabs with counts, search, the mailbox line and the conversations. */
 import type { InboxFilter, InboxPage, ThreadListItem } from '../../../src/api/contract.js';
-import { Avatar, Chip, LabelChip, Pagination, Skeleton, Tabs, TextField } from '../../components/index.js';
+import { Avatar, Banner, Button, Chip, LabelChip, Pagination, Skeleton, Tabs, TextField } from '../../components/index.js';
 import { formatRelative } from '../../lib/format.js';
 import { Link } from '../../lib/router.js';
 import { MailboxLine } from './MailboxLine.js';
@@ -29,6 +29,9 @@ export function ThreadList(props: {
   onSearch: (q: string) => void;
   onMore: () => void;
   onChecked: () => void;
+  /** 'first': nothing could be loaded yet; 'refresh': a background check failed. */
+  error: 'first' | 'refresh' | null;
+  onRetry: () => void;
 }) {
   const counts = props.page?.counts;
   return (
@@ -43,7 +46,12 @@ export function ThreadList(props: {
         <TextField label="Search the inbox" value={props.search} onValue={props.onSearch} placeholder="Search by name, subject or summary" class="inbox-search" />
         {props.page && <MailboxLine status={props.page.mailbox} onChecked={props.onChecked} />}
       </div>
-      {props.loading && props.items.length === 0 ? (
+      {props.error === 'refresh' && props.items.length > 0 && <p class="muted inbox-refresh-note" role="status">Could not refresh just now. We will try again shortly.</p>}
+      {props.error === 'first' && props.items.length === 0 && !props.loading ? (
+        <Banner tone="problem" inline actions={<Button size="sm" onClick={props.onRetry}>Try again</Button>}>
+          Could not load your replies. Check your internet and try again.
+        </Banner>
+      ) : props.loading && props.items.length === 0 ? (
         <div class="inbox-skeleton">
           <Skeleton lines={3} label="Loading conversations" />
           <Skeleton lines={3} />

@@ -29,10 +29,13 @@ export default function Page(props: { params: Record<string, string> }) {
   const [page, setPage] = useState<InboxPage | null>(null);
   const [items, setItems] = useState<ThreadListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // Never shown as "all caught up": a failed load would hide replies that are waiting.
+  const [listError, setListError] = useState<'first' | 'refresh' | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [detail, setDetail] = useState<ThreadDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(0);
+  const loadedOnce = useRef(false);
   const searchRef = useRef(search);
   searchRef.current = search;
   const openRef = useRef<{ id: number; lastMessageAt: string } | null>(null);
@@ -45,6 +48,8 @@ export default function Page(props: { params: Record<string, string> }) {
       const next = await api('GET /api/inbox', { query: { filter, ...(q ? { q } : {}) } });
       setPage(next);
       setItems(next.items);
+      setListError(null);
+      loadedOnce.current = true;
       announceInboxCount(next.counts.needs_reply);
       // A new message in the open conversation shows up without reopening it.
       const open = openRef.current;
@@ -52,6 +57,7 @@ export default function Page(props: { params: Record<string, string> }) {
       if (open && fresh && fresh.lastMessageAt !== open.lastMessageAt) reloadOpen.current(open.id);
     } catch {
       // The list keeps what it showed; the next poll tries again.
+      setListError((prev) => (prev === 'first' || !loadedOnce.current ? 'first' : 'refresh'));
     } finally {
       setLoading(false);
     }
@@ -155,6 +161,11 @@ export default function Page(props: { params: Record<string, string> }) {
             onSearch={setSearch}
             onMore={() => void more()}
             onChecked={() => void loadList()}
+            error={listError}
+            onRetry={() => {
+              setLoading(true);
+              void loadList();
+            }}
           />
         )}
         {showThread ? (
