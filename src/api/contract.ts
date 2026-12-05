@@ -158,6 +158,13 @@ export interface InviteInfo {
   role: Role;
   companyName: string;
   expiresAt: IsoDate;
+  /** True for a password reset link: the person already has an account and chooses a new password. */
+  reset: boolean;
+}
+
+/** "Email me a reset link" on the sign-in page. */
+export interface ResetRequest {
+  email: string;
 }
 
 export interface AcceptInviteRequest {
@@ -1384,6 +1391,7 @@ export interface ApiEndpoints {
   'POST /api/auth/password': Endpoint<'viewer', NoQuery, ChangePasswordRequest, OkResponse>;
   'GET /api/auth/invite/:token': Endpoint<'public', NoQuery, NoBody, InviteInfo>;
   'POST /api/auth/invite/accept': Endpoint<'public', NoQuery, AcceptInviteRequest, SessionInfo>;
+  'POST /api/auth/reset-request': Endpoint<'public', NoQuery, ResetRequest, OkResponse>;
 
   // updates.ts
   'GET /api/updates': Endpoint<'viewer', UpdatesQuery, NoBody, UpdatesPage>;
@@ -1539,6 +1547,7 @@ export type UiRoute =
   | '/settings/:section'
   | '/connect'
   | '/connect/allow'
+  | '/connect/guide'
   | '/account';
 
 export type SettingsSection =

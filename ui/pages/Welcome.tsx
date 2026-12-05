@@ -1,4 +1,4 @@
-/** Accepting an invite: the person sees who invited them and chooses a password. */
+/** Accepting an invite or a password reset link: the person chooses a password and is signed in. */
 import { useState } from 'preact/hooks';
 import { Banner, Button, Card, EmptyState, Skeleton, TextField } from '../components/index.js';
 import { api, ApiError, errorMessage } from '../lib/api.js';
@@ -25,8 +25,10 @@ export default function Welcome({ params }: { params: Record<string, string> }) 
     const gone = invite.error?.code === 'gone' || invite.error?.code === 'not_found';
     return (
       <Card>
-        <EmptyState icon="link" title={gone ? 'This invite link no longer works' : 'The invite could not be opened'} actions={<Button href="/login">Go to sign in</Button>}>
-          {gone ? 'Invite links last 7 days and work once. Ask the person who invited you to send a new one.' : invite.error?.message}
+        <EmptyState icon="link" title={gone ? 'This link no longer works' : 'The link could not be opened'} actions={<Button href="/login">Go to sign in</Button>}>
+          {gone
+            ? 'Each link works once. Invite links last 7 days and reset links one hour. On the sign-in page, press "Forgot your password?" for a new reset link, or ask the person who invited you for a new invite.'
+            : invite.error?.message}
         </EmptyState>
       </Card>
     );
@@ -56,10 +58,19 @@ export default function Welcome({ params }: { params: Record<string, string> }) 
   return (
     <>
       <div class="focus-brand" style={{ marginTop: 'calc(-1 * var(--s3))' }}>
-        <h1>Welcome, {info.name.split(' ')[0]}</h1>
-        <p class="muted">
-          You have been invited to {info.companyName}'s outreach app as {ROLE_WORDS[info.role]}. Choose a password to start.
-        </p>
+        {info.reset ? (
+          <>
+            <h1>Choose a new password</h1>
+            <p class="muted">For {info.companyName}'s outreach app. You are signed in as soon as it is saved.</p>
+          </>
+        ) : (
+          <>
+            <h1>Welcome, {info.name.split(' ')[0]}</h1>
+            <p class="muted">
+              You have been invited to {info.companyName}'s outreach app as {ROLE_WORDS[info.role]}. Choose a password to start.
+            </p>
+          </>
+        )}
       </div>
       <Card>
         <form class="stack" onSubmit={(e) => void submit(e)} noValidate>
@@ -69,12 +80,12 @@ export default function Welcome({ params }: { params: Record<string, string> }) 
             </Banner>
           )}
           <TextField label="Email" type="email" value={info.email} onValue={() => undefined} readOnly autoComplete="username" />
-          <TextField label="Choose a password" type="password" autoComplete="new-password" help={`At least ${MIN_PASSWORD_LENGTH} characters. A short sentence is easy to remember.`} value={password} onValue={setPassword} error={fields.password} autoFocus />
+          <TextField label={info.reset ? 'New password' : 'Choose a password'} type="password" autoComplete="new-password" help={`At least ${MIN_PASSWORD_LENGTH} characters. A short sentence is easy to remember.`} value={password} onValue={setPassword} error={fields.password} autoFocus />
           <TextField label="Type it again" type="password" autoComplete="new-password" value={again} onValue={setAgain} error={fields.again} />
           <Button type="submit" variant="primary" size="lg" block loading={busy}>
-            Start using the app
+            {info.reset ? 'Save and sign in' : 'Start using the app'}
           </Button>
-          <p class="subtle">This link works until {formatDate(info.expiresAt)}.</p>
+          <p class="subtle">{info.reset ? 'This link works for one hour, once.' : `This link works until ${formatDate(info.expiresAt)}.`}</p>
         </form>
       </Card>
     </>

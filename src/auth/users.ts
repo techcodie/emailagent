@@ -83,6 +83,25 @@ export function issueInvite(store: Store, userId: number, now: Date = new Date()
   return { token, expiresAt };
 }
 
+/** A reset link lasts one hour. */
+export const RESET_MINUTES = 60;
+
+/**
+ * A one-hour, single-use password reset link token for an active person who already has a password,
+ * or null for an unknown address, a switched-off member or an invite not yet accepted. It reuses the
+ * invite columns, so the welcome page sets the new password and a new request replaces an old link.
+ */
+export function issuePasswordReset(store: Store, email: string, now: Date = new Date()): { row: Row; token: string } | null {
+  const row = store.db.prepare('SELECT * FROM users WHERE email = ? AND active = 1').get(normalizeEmail(email)) as Row | undefined;
+  if (!row || row.password_hash === null) return null;
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(now.getTime() + RESET_MINUTES * 60_000).toISOString();
+  store.db
+    .prepare('UPDATE users SET invite_token_hash = ?, invite_expires_at = ?, updated_at = ? WHERE id = ?')
+    .run(hashToken(token), expiresAt, now.toISOString(), row.id);
+  return { row, token };
+}
+
 /** The user an unexpired invite token belongs to, or null. */
 export function findInvite(store: Store, token: string, now: Date = new Date()): Row | null {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;

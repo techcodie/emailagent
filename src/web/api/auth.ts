@@ -21,10 +21,11 @@ import {
   sessionHash,
 } from '../../auth/sessions.js';
 import type { AuthUser } from '../../auth/types.js';
-import { acceptInvite, authenticate, checkPassword, findInvite, getUserRow, recordLogin, setPassword, toUserView } from '../../auth/users.js';
+import { acceptInvite, authenticate, checkPassword, findInvite, getUserRow, issuePasswordReset, recordLogin, RESET_MINUTES, setPassword, toUserView } from '../../auth/users.js';
 import type { Runtime } from '../../runtime.js';
 import { hasOwner, isLoopbackAddress } from '../../settings/first-run.js';
 import { unreadCount } from '../../updates/list.js';
+import { log } from '../../util/log.js';
 import { ApiHttpError, currentSetupSummaryProvider, parseBody, RateLimitedError, requestState, type ApiPlugin } from './context.js';
 
 const NO_MATCH = 'That email and password do not match.';
@@ -125,10 +126,30 @@ export function buildSessionInfo(rt: Runtime, request: FastifyRequest): SessionI
 const loginSchema = z.object({ email: z.string().trim().min(3).max(254), password: z.string().min(1).max(200) });
 const passwordSchema = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) });
 const acceptSchema = z.object({ token: z.string().min(20).max(100), password: z.string().max(200) });
+const resetSchema = z.object({ email: z.string().trim().min(3).max(254) });
+
+/** Emails a password reset link through the configured transport (a file in the outbox when nothing is connected). */
+async function emailReset(rt: Runtime, to: string, url: string): Promise<void> {
+  const company = rt.cfg.platform.name;
+  try {
+    await rt.transport.send({
+      from: rt.cfg.mail.from,
+      to,
+      replyTo: rt.cfg.mail.replyTo,
+      subject: `Reset your password for ${company}'s outreach app`,
+      text: `Hello,\n\nSomeone asked to reset the password for this address. Choose a new password here (the link works for one hour, once):\n${url}\n\nIf it was not you, ignore this email: your password stays the same.\n`,
+      html: `<p>Hello,</p><p>Someone asked to reset the password for this address.</p><p><a href="${url}">Choose a new password</a> (the link works for one hour, once).</p><p>If it was not you, ignore this email: your password stays the same.</p>`,
+      headers: {},
+    });
+  } catch (err) {
+    log.warn('reset email failed', { error: err instanceof Error ? err.name : 'unknown' });
+  }
+}
 
 export const authPlugin: ApiPlugin = (_app, ctx) => {
   const rt = ctx.runtime;
   const limiter = new LoginLimiter();
+  const resetLimiter = new LoginLimiter();
 
   ctx.route('GET /api/session', 'public', (req) => buildSessionInfo(rt, req.raw));
 
@@ -169,11 +190,28 @@ export const authPlugin: ApiPlugin = (_app, ctx) => {
     return { ok: true };
   });
 
+  // The same answer whether or not the address has an account, and the email goes out in the
+  // background, so neither the answer nor its timing tells anyone who has an account.
+  ctx.route('POST /api/auth/reset-request', 'public', (req) => {
+    const body = parseBody(resetSchema, req.body);
+    const check = resetLimiter.attempt(req.raw.ip, body.email);
+    if (!check.allowed) {
+      throw new RateLimitedError(`Too many tries. Please wait ${Math.ceil(check.retryAfterSeconds / 60)} minutes and try again.`, check.retryAfterSeconds);
+    }
+    const issued = issuePasswordReset(rt.store, body.email, rt.now());
+    if (issued) {
+      const url = `${rt.cfg.web.publicBaseUrl.replace(/\/$/, '')}/welcome/${issued.token}`;
+      rt.store.audit('system', 'user.password_change', null, { userId: Number(issued.row.id), change: 'reset_link_sent', minutes: RESET_MINUTES });
+      void emailReset(rt, String(issued.row.email), url);
+    }
+    return { ok: true as const };
+  });
+
   ctx.route('GET /api/auth/invite/:token', 'public', (req) => {
     const row = findInvite(rt.store, req.params.token ?? '', rt.now());
     if (!row) throw new ApiHttpError(410, 'gone', 'This invite link has expired or was already used. Ask the owner for a new one.');
     const view = toUserView(row);
-    return { email: view.email, name: view.name, role: view.role, companyName: rt.cfg.platform.name, expiresAt: String(row.invite_expires_at) };
+    return { email: view.email, name: view.name, role: view.role, companyName: rt.cfg.platform.name, expiresAt: String(row.invite_expires_at), reset: row.password_hash !== null };
   });
 
   ctx.route('POST /api/auth/invite/accept', 'public', async (req) => {
@@ -182,9 +220,16 @@ export const authPlugin: ApiPlugin = (_app, ctx) => {
     if (!row) throw new ApiHttpError(410, 'gone', 'This invite link has expired or was already used. Ask the owner for a new one.');
     const problem = passwordProblem(body.password, String(row.email));
     if (problem) throw new ApiHttpError(400, 'bad_request', problem, { password: problem });
+    const reset = row.password_hash !== null;
     const user = await acceptInvite(rt.store, body.token, body.password, rt.now());
     if (!user) throw new ApiHttpError(410, 'gone', 'This invite link has expired or was already used. Ask the owner for a new one.');
-    rt.store.audit(ctx.actor(user), 'team.change', null, { userId: user.id, change: 'invite_accepted' });
+    if (reset) {
+      // A new password from a reset link signs out every other session, as a password change does.
+      deleteUserSessions(rt.store, user.id);
+      rt.store.audit(ctx.actor(user), 'user.password_change', null, { userId: user.id, via: 'reset_link' });
+    } else {
+      rt.store.audit(ctx.actor(user), 'team.change', null, { userId: user.id, change: 'invite_accepted' });
+    }
     signIn(rt, req.raw, user);
     return buildSessionInfo(rt, req.raw);
   });
