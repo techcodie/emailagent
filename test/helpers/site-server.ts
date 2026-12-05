@@ -20,6 +20,8 @@
  *   /picture/big.png    6 MB sent as image/png in chunks without a Content-Length
  *   /picture/logo.svg   an SVG picture (image/svg+xml)
  *   /picture/page.png   an HTML page at a picture's address (text/html)
+ *   /picture/svg-labelled.png, /picture/page-labelled.png   an SVG and a page, both labelled image/png
+ *   /picture/jpeg-labelled.png   a real JPEG labelled image/png
  */
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -154,6 +156,12 @@ export async function startSiteServer(): Promise<SiteServer> {
         return send(req, res, 200, 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
       case '/picture/page.png':
         return send(req, res, 200, 'text/html; charset=utf-8', await fabricPage());
+      case '/picture/svg-labelled.png':
+        return send(req, res, 200, 'image/png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
+      case '/picture/page-labelled.png':
+        return send(req, res, 200, 'image/png', await fabricPage());
+      case '/picture/jpeg-labelled.png':
+        return send(req, res, 200, 'image/png', await readFile(join(SITE_ROOT, 'images/tech-pack.jpg')));
       default:
         break;
     }

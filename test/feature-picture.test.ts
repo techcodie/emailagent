@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DiscoverResult } from '../src/api/contract.js';
 import { loadConfig } from '../src/config.js';
-import { fetchPicture, PICTURE_MAX_BYTES, picturePath, pictureSignatureOk, signPicture } from '../src/features/picture.js';
+import { fetchPicture, PICTURE_MAX_BYTES, pictureFetchOptions, picturePath, PictureError, pictureSignatureOk, pictureTypeOf, signPicture } from '../src/features/picture.js';
 import { FetchBlockedError } from '../src/site/safe-fetch.js';
 import { addUser, signedIn, testApp } from './helpers/app.js';
 import { testEnv } from './helpers/config.js';
@@ -78,6 +78,9 @@ describe('GET /api/features/picture', () => {
     expect((await b.get(`/api/features/picture?u=${encodeURIComponent(url)}&s=`)).statusCode).toBe(403);
     expect((await b.get(`/api/features/picture?u=${encodeURIComponent(url)}`)).statusCode).toBe(403);
     expect((await b.get(`/api/features/picture?s=${signPicture(rt.cfg.tokenSecret, url)}`)).statusCode).toBe(400);
+    // A second address next to a signed one is not fetched.
+    const twice = await b.get(`/api/features/picture?u=${encodeURIComponent(url)}&u=${encodeURIComponent(other)}&s=${signPicture(rt.cfg.tokenSecret, url)}`);
+    expect(twice.statusCode).toBe(400);
   });
 
   it('needs a signed-in person whose role may find features', async () => {
@@ -96,7 +99,12 @@ describe('GET /api/features/picture', () => {
     expect((await get('/images/tech-pack.jpg')).headers['content-type']).toBe('image/jpeg');
     expect((await get('/images/t.gif')).headers['content-type']).toBe('image/gif');
     expect((await get('/email/swatches.webp')).headers['content-type']).toBe('image/webp');
-    for (const path of ['/picture/logo.svg', '/images/icons/search.svg', '/picture/page.png', '/fabric-library.html', '/images/missing.png']) {
+    // The bytes decide the type: a real JPEG labelled image/png is sent as image/jpeg.
+    const mislabelled = await get('/picture/jpeg-labelled.png');
+    expect(mislabelled.statusCode).toBe(200);
+    expect(mislabelled.headers['content-type']).toBe('image/jpeg');
+    const refused = ['/picture/logo.svg', '/images/icons/search.svg', '/picture/page.png', '/picture/svg-labelled.png', '/picture/page-labelled.png', '/fabric-library.html', '/images/missing.png'];
+    for (const path of refused) {
       const res = await get(path);
       expect(res.statusCode, path).toBe(404);
       expect(res.headers['content-type'], path).toMatch(/^application\/json/);
@@ -116,12 +124,23 @@ describe('GET /api/features/picture', () => {
     // As in production: ALLOW_PRIVATE_FETCH is off, so the hosts being on the allow list is not enough.
     const env = { SITE_URL: 'https://www.example.com', SITE_ALLOWED_HOSTS: '127.0.0.1,localhost', FEATURES_FILE: 'test/fixtures/none.yaml' };
     const cfg = loadConfig(testEnv(env));
+    // The production rules: https only, no private addresses, 10 s for the whole fetch, 5 MB at most.
+    expect(pictureFetchOptions(cfg)).toMatchObject({ allowPrivate: false, requireHttps: true, timeoutMs: 10_000, maxBytes: 5_000_000 });
     const port = new URL(site.url).port;
     expect(await blockedReason(fetchPicture(cfg, `https://127.0.0.1:${port}/images/logo.png`))).toBe('private_address');
     expect(await blockedReason(fetchPicture(cfg, `https://localhost:${port}/images/logo.png`))).toBe('private_address');
     expect(await blockedReason(fetchPicture(cfg, `${site.url}/images/logo.png`))).toBe('https_required');
     const { rt, b } = await approverApp(env);
     expect((await b.get(picturePath(rt.cfg.tokenSecret, `https://127.0.0.1:${port}/images/logo.png`))).statusCode).toBe(404);
+  });
+
+  it('refuses an SVG or a page that the website labels image/png', async () => {
+    const cfg = loadConfig(testEnv(localSite()));
+    for (const path of ['/picture/svg-labelled.png', '/picture/page-labelled.png']) {
+      const err = await fetchPicture(cfg, `${site.url}${path}`).catch((e: unknown) => e);
+      expect(err, path).toBeInstanceOf(PictureError);
+      expect((err as PictureError).reason, path).toBe('not_a_picture');
+    }
   });
 
   it('checks a redirect again', async () => {
@@ -147,5 +166,33 @@ describe('finding features shows pictures through the app', () => {
     const shown = await b.get(first?.preview ?? '');
     expect(shown.statusCode).toBe(200);
     expect(shown.headers['content-type']).toMatch(/^image\/(png|jpeg|gif)$/);
+  });
+});
+
+describe('picture types from the bytes', () => {
+  const ascii = (text: string) => Buffer.from(text, 'latin1');
+  /** An ftyp box with these brands, then a few more bytes. */
+  const ftyp = (major: string, compatible: string[]) => {
+    const size = 16 + 4 * compatible.length;
+    const box = Buffer.alloc(size + 8);
+    box.writeUInt32BE(size, 0);
+    box.write(`ftyp${major}\0\0\0\0${compatible.join('')}`, 4, 'latin1');
+    return box;
+  };
+
+  it('knows JPEG, PNG, GIF, WebP and AVIF, and nothing else', () => {
+    expect(pictureTypeOf(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]))).toBe('image/jpeg');
+    expect(pictureTypeOf(readFileSync(join(SITE_ROOT, 'images/fabric-library.png')))).toBe('image/png');
+    expect(pictureTypeOf(readFileSync(join(SITE_ROOT, 'images/t.gif')))).toBe('image/gif');
+    expect(pictureTypeOf(readFileSync(join(SITE_ROOT, 'email/swatches.webp')))).toBe('image/webp');
+    expect(pictureTypeOf(ftyp('avif', ['mif1', 'miaf']))).toBe('image/avif');
+    expect(pictureTypeOf(ftyp('mif1', ['miaf', 'avif']))).toBe('image/avif');
+    expect(pictureTypeOf(ftyp('avis', []))).toBe('image/avif');
+    expect(pictureTypeOf(ftyp('isom', ['mp41']))).toBeNull(); // a video
+    expect(pictureTypeOf(ascii('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
+    expect(pictureTypeOf(ascii('<?xml version="1.0"?><svg/>'))).toBeNull();
+    expect(pictureTypeOf(ascii('<!doctype html><script>alert(1)</script>'))).toBeNull();
+    expect(pictureTypeOf(ascii('RIFF\0\0\0\0WAVE'))).toBeNull();
+    expect(pictureTypeOf(Buffer.alloc(0))).toBeNull();
   });
 });

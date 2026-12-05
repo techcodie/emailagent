@@ -7,7 +7,8 @@
  * HMAC of the address with a key derived from TOKEN_SECRET, so the route fetches only addresses
  * that discovery proposed and is never an open proxy. The fetch uses the site's guarded fetcher
  * (allowed hosts only, no private or loopback addresses, every redirect checked again, a timeout,
- * at most 5 MB), and only JPEG, PNG, WebP, GIF and AVIF are passed on, never SVG.
+ * at most 5 MB), and only JPEG, PNG, WebP, GIF and AVIF are passed on, never SVG: the website's
+ * label and the file's first bytes must both say so.
  */
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import type { Config } from '../config.js';
@@ -67,11 +68,41 @@ export function pictureFetchOptions(cfg: Config): SafeFetchOptions {
   return siteFetchOptions(cfg, { timeoutMs: PICTURE_TIMEOUT_MS, maxBytes: PICTURE_MAX_BYTES, accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9' });
 }
 
-/** Fetches one picture under the site's rules. Throws FetchBlockedError, PictureError or a network Error. */
+function startsWith(body: Buffer, offset: number, ascii: string): boolean {
+  return body.length >= offset + ascii.length && body.toString('latin1', offset, offset + ascii.length) === ascii;
+}
+
+/**
+ * The picture type the bytes themselves show (JPEG, PNG, GIF, WebP or AVIF), or null. The label
+ * a website sends can be wrong, so an SVG or a page labelled image/png is not passed on.
+ */
+export function pictureTypeOf(body: Buffer): string | null {
+  if (body.length >= 3 && body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff) return 'image/jpeg';
+  if (startsWith(body, 0, '\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (startsWith(body, 0, 'GIF87a') || startsWith(body, 0, 'GIF89a')) return 'image/gif';
+  if (startsWith(body, 0, 'RIFF') && startsWith(body, 8, 'WEBP')) return 'image/webp';
+  if (startsWith(body, 4, 'ftyp')) {
+    // An ISO box: size, "ftyp", major brand, version, then compatible brands up to its size.
+    const end = Math.min(body.readUInt32BE(0), body.length, 256);
+    for (let at = 8; at + 4 <= end; at += at === 8 ? 8 : 4) {
+      const brand = body.toString('latin1', at, at + 4);
+      if (brand === 'avif' || brand === 'avis') return 'image/avif';
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetches one picture under the site's rules. Throws FetchBlockedError, PictureError or a network
+ * Error. The answer's type is the one the bytes show, and both it and the website's label must be
+ * a picture type the app shows.
+ */
 export async function fetchPicture(cfg: Config, url: string): Promise<Picture> {
   const res = await safeFetch(url, pictureFetchOptions(cfg));
   if (res.status !== 200) throw new PictureError('status', `The website answered ${res.status}`);
   const type = (res.contentType.split(';')[0] ?? '').trim().toLowerCase();
   if (!PICTURE_TYPES.has(type)) throw new PictureError('type', `${type || 'An unknown type'} is not a picture type the app shows`);
-  return { contentType: type, body: res.body };
+  const actual = pictureTypeOf(res.body);
+  if (!actual) throw new PictureError('not_a_picture', `The file labelled ${type} is not a JPEG, PNG, WebP, GIF or AVIF picture`);
+  return { contentType: actual, body: res.body };
 }
