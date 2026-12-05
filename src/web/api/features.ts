@@ -162,7 +162,7 @@ export const featuresPlugin: ApiPlugin = (_app, ctx) => {
   });
 
   // Pictures saved on a feature, for everyone who may see Features: the Features page and the
-  // email previews show them from here. The address must be signed for this route and still saved.
+  // feature editor show them from here. The address must be signed for this route and still saved.
   ctx.raw('GET', SAVED_PICTURE_PATH, 'viewer', async (request, reply) => {
     const { u, s } = parseQuery(pictureQuery, request.query);
     if (!pictureSignatureOk(rt.cfg.tokenSecret, u, s, 'saved')) throw new ApiHttpError(403, 'forbidden', 'This picture address is not valid.');

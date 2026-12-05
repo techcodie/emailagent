@@ -11,7 +11,6 @@ import type { EmailDetail, EmailStage, RecipientState } from '../../api/contract
 import { ApprovalError, approveCampaign, rejectCampaign, requestApproval } from '../../approval.js';
 import type { AuthUser } from '../../auth/types.js';
 import { previewLinks, renderEmail, sampleRecipient } from '../../email/render.js';
-import { previewPictures, savedPictureUrls } from '../../features/view.js';
 import { getEmailDetail, listEmails, listRecipients, renderPreview } from '../../home/emails.js';
 import { cancelCampaign, draftCampaign, reviseDraft } from '../../pipeline/run.js';
 import type { Runtime } from '../../runtime.js';
@@ -54,12 +53,11 @@ const editsSchema = z.object({
 });
 const previewSchema = z.object({ size: z.enum(['desktop', 'phone']).default('desktop') });
 
-/**
- * The sandbox the preview frame runs in: no scripts, no forms, only inline styles and pictures from
- * the app. Pictures saved on a feature come through the app's signed address; other remote
- * pictures stay blocked, so a preview never calls out to another site.
- */
-const PREVIEW_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'";
+/** The sandbox the preview frame runs in: no scripts, no forms, only inline styles and images. */
+function previewPolicy(rt: Runtime): string {
+  const images = rt.cfg.site.allowPrivateFetch ? "'self' data: https: http:" : "'self' data: https:";
+  return `sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src ${images}; frame-ancestors 'self'`;
+}
 
 const APPROVAL_MESSAGES: Record<ApprovalError['code'], [number, 'not_found' | 'conflict' | 'gone']> = {
   not_found: [404, 'not_found'],
@@ -261,10 +259,9 @@ export const emailsPlugin: ApiPlugin = (_app, ctx) => {
   ctx.raw('GET', '/api/emails/:id/preview', 'viewer', async (request, reply) => {
     const campaign = campaignOr404((request.params ?? {}) as Record<string, string>);
     parseQuery(previewSchema, request.query);
-    // Only this copy for the app's frame changes; what is sent keeps the website's addresses.
-    const html = previewPictures(renderPreview(rt, campaign).html, rt.cfg.tokenSecret, savedPictureUrls(rt.store));
+    const { html } = renderPreview(rt, campaign);
     return reply
-      .header('Content-Security-Policy', PREVIEW_POLICY)
+      .header('Content-Security-Policy', previewPolicy(rt))
       .header('X-Frame-Options', 'SAMEORIGIN')
       .header('Cache-Control', 'no-store')
       .type('text/html; charset=utf-8')

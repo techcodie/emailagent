@@ -119,19 +119,30 @@ describe('email preview pictures', () => {
     expect(previewPictures(html, secret, new Set())).toBe(html);
   });
 
-  it('show in the app through the signed address, with other remote pictures blocked, while the sent email keeps the website address', async () => {
+  it('load from the website in the app, as before: the preview keeps the address, as the sent email does', async () => {
     const { app, rt, url } = await withSavedPicture();
     const campaign = rt.store.createCampaign(campaignInput({ image: { id: 'img-1', url, alt: 'Swatches' } }));
     const viewer = await signedIn(app, 'viewer@example.com');
     const res = await viewer.get(`/api/emails/${campaign.id}/preview?size=desktop`);
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'");
-    const signed = savedPicturePath(rt.cfg.tokenSecret, url).replace(/&/g, '&amp;');
-    expect(res.body).toContain(`src="${signed}"`);
-    expect(res.body).not.toContain(`src="${url}"`);
-    // What is sent is untouched: the website's own address.
+    // Local mode (ALLOW_PRIVATE_FETCH) lets an http picture load too.
+    expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https: http:; frame-ancestors 'self'");
+    expect(res.body).toContain(`src="${url}"`);
+    // The sandboxed frame sends no session cookie, so the preview never points at the signed-in route.
+    expect(res.body).not.toContain('/api/features/saved-picture');
     const sent = renderEmail({ ...campaign, campaignId: campaign.id }, rt.cfg, sampleRecipient(), previewLinks(rt.cfg, campaign, campaign.linkUrl));
     expect(sent.html).toContain(`src="${url}"`);
     expect(sent.html).not.toContain('/api/features/saved-picture');
+  });
+
+  it('allow https pictures only, outside local mode', async () => {
+    const { app, rt } = testApp({ FEATURES_FILE: 'test/fixtures/none.yaml' });
+    await addUser(rt, 'viewer@example.com', 'viewer');
+    const url = 'https://www.example.com/img/fabrics.png';
+    const campaign = rt.store.createCampaign(campaignInput({ image: { id: 'img-1', url, alt: 'Swatches' } }));
+    const res = await (await signedIn(app, 'viewer@example.com')).get(`/api/emails/${campaign.id}/preview?size=phone`);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'self'");
+    expect(res.body).toContain(`src="${url}"`);
   });
 });
