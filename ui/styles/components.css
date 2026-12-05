@@ -102,6 +102,12 @@
 .page-header h1 { font-size: var(--t5); }
 .page-header p { color: var(--text-2); margin-top: 4px; max-width: 62ch; }
 .page-header .back { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t1); color: var(--text-2); margin-bottom: var(--s2); }
+/* Phones and tablets: 44px tap targets. Back links grow their touch area without moving. */
+@media (max-width: 899px) {
+  .btn-sm { --btn-h: 44px; }
+  .icon-btn, .icon-btn-sm { width: 44px; height: 44px; }
+  .page-header .back { padding: 12px 0; margin: -12px 0 calc(var(--s2) - 12px); }
+}
 
 .stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s4); border-radius: var(--r2); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
 .stat-label { font-size: var(--t1); color: var(--text-2); font-weight: var(--w-medium); }
@@ -134,7 +140,10 @@
 /* ---------- Banners ---------- */
 .banner { display: flex; align-items: center; gap: var(--s3); padding: 10px var(--s4); font-size: var(--t1); border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--text); flex-wrap: wrap; }
 .banner .icon { color: currentColor; }
-.banner-text { flex: 1 1 240px; min-width: 0; }
+.banner-text { flex: 1 1 0; min-width: 0; }
+.banner > .icon { flex: none; }
+/* On a phone the buttons take their own line, so the text keeps the room beside the icon. */
+@media (max-width: 599px) { .banner > .row { flex-basis: 100%; } }
 .banner-text strong { font-weight: var(--w-semibold); }
 .banner-info { background: var(--info-soft); color: var(--text); border-color: var(--info-border); }
 .banner-info > .icon { color: var(--brand-strong); }

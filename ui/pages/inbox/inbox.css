@@ -74,6 +74,7 @@
 .thread { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; max-width: 860px; width: 100%; }
 .thread-placeholder { align-items: center; justify-content: center; max-width: none; }
 .thread-back { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t1); color: var(--text-2); text-decoration: none; }
+@media (max-width: 899px) { .thread-back { padding: 12px 0; margin: -12px 0; } }
 
 .thread-head { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .thread-who { flex: 1 1 220px; min-width: 0; }

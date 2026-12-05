@@ -39,7 +39,7 @@
 /* Help panel with numbered steps */
 .help-box { border-radius: var(--r2); background: var(--surface-2); border: 1px solid var(--border); padding: var(--s4); }
 .help-box h3 { margin: 0 0 var(--s2); font-size: var(--t2); }
-.help-box ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--text-2); }
+.help-box ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--text-2); list-style: decimal; }
 .help-box a { font-weight: var(--w-semibold); }
 
 .subsection { border-top: 1px solid var(--border); padding-top: var(--s5); margin-top: var(--s2); }
@@ -74,7 +74,9 @@
 .wizard-card .lead { color: var(--text-2); margin: 0 0 var(--s5); }
 .wizard-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s5); flex-wrap: wrap; }
 .wizard-foot .row { gap: var(--s2); }
-@media (max-width: 599px) { .wizard-card { padding: var(--s5) var(--s4); } .wizard-foot { flex-direction: column-reverse; align-items: stretch; } .wizard-foot .row { justify-content: stretch; } .wizard-foot .btn { flex: 1; } }
+/* In the phone column a flex-basis of 0 would squash the buttons to their text height, so only
+   buttons side by side in a row share the width; every wizard button is 44px tall on a phone. */
+@media (max-width: 599px) { .wizard-card { padding: var(--s5) var(--s4); } .wizard-foot { flex-direction: column-reverse; align-items: stretch; } .wizard-foot .row { justify-content: stretch; } .wizard-foot .row > .btn { flex: 1; } .wizard-foot > .btn { flex: none; } .wizard-foot .btn { --btn-h: 44px; } }
 .next-list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .next-list li { display: flex; gap: var(--s3); align-items: flex-start; }
 .next-list .icon { color: var(--good); margin-top: 2px; flex: none; }
@@ -130,4 +132,10 @@
   .settings-layout .list-row { flex-wrap: wrap; }
   .settings-layout .list-row-main { flex: 1 1 60%; min-width: 0; }
   .member-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+}
+
+/* Phones and tablets: every tap target is at least 44px (the swatch keeps its look, the day toggle grows). */
+@media (max-width: 899px) {
+  .swatch { width: 44px; height: 44px; }
+  .day-toggle { height: 44px; }
 }

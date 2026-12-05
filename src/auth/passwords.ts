@@ -3,13 +3,15 @@
  * scrypt is memory-hard, so guessing offline from a copied database is slow and costly.
  */
 import { randomBytes, randomInt, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { MIN_PASSWORD_LENGTH } from './password-rules.js';
+
+export { MIN_PASSWORD_LENGTH };
 
 const N = 32768;
 const R = 8;
 const P = 1;
 const KEY_LENGTH = 64;
 const MAXMEM = 64 * 1024 * 1024;
-export const MIN_PASSWORD_LENGTH = 10;
 
 function scryptAsync(password: string, salt: Buffer, keyLength: number, options: ScryptOptions): Promise<Buffer> {
   return new Promise((resolvePromise, reject) => {

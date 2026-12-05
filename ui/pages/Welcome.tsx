@@ -6,6 +6,7 @@ import { formatDate } from '../lib/format.js';
 import { useApi } from '../lib/hooks.js';
 import { navigate } from '../lib/router.js';
 import { useSession } from '../lib/session.js';
+import { MIN_PASSWORD_LENGTH } from '../../src/auth/password-rules.js';
 
 const ROLE_WORDS = { owner: 'an owner', approver: 'an approver', viewer: 'a viewer' } as const;
 
@@ -35,7 +36,7 @@ export default function Welcome({ params }: { params: Record<string, string> }) 
   const submit = async (event: Event) => {
     event.preventDefault();
     const problems: Record<string, string> = {};
-    if (password.length < 10) problems.password = 'Use at least 10 characters.';
+    if (password.length < MIN_PASSWORD_LENGTH) problems.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
     else if (password.toLowerCase() === info.email.toLowerCase()) problems.password = 'Please choose something other than your email address.';
     if (again !== password) problems.again = 'The two passwords are not the same.';
     setFields(problems);
@@ -68,7 +69,7 @@ export default function Welcome({ params }: { params: Record<string, string> }) 
             </Banner>
           )}
           <TextField label="Email" type="email" value={info.email} onValue={() => undefined} readOnly autoComplete="username" />
-          <TextField label="Choose a password" type="password" autoComplete="new-password" help="At least 10 characters. A short sentence is easy to remember." value={password} onValue={setPassword} error={fields.password} autoFocus />
+          <TextField label="Choose a password" type="password" autoComplete="new-password" help={`At least ${MIN_PASSWORD_LENGTH} characters. A short sentence is easy to remember.`} value={password} onValue={setPassword} error={fields.password} autoFocus />
           <TextField label="Type it again" type="password" autoComplete="new-password" value={again} onValue={setAgain} error={fields.again} />
           <Button type="submit" variant="primary" size="lg" block loading={busy}>
             Start using the app

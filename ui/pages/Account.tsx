@@ -6,6 +6,7 @@ import { api, ApiError, errorMessage } from '../lib/api.js';
 import { navigate } from '../lib/router.js';
 import { useSession } from '../lib/session.js';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme.js';
+import { MIN_PASSWORD_LENGTH } from '../../src/auth/password-rules.js';
 
 const ROLE_TEXT: Record<Role, { name: string; can: string }> = {
   owner: { name: 'Owner', can: 'You can change everything, including settings and the team.' },
@@ -95,7 +96,7 @@ function PasswordCard(props: { onChanged: () => void }) {
     event.preventDefault();
     const problems: Record<string, string> = {};
     if (!current) problems.currentPassword = 'Please enter your current password.';
-    if (next.length < 10) problems.newPassword = 'Use at least 10 characters.';
+    if (next.length < MIN_PASSWORD_LENGTH) problems.newPassword = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
     if (again !== next) problems.again = 'The two new passwords are not the same.';
     setFields(problems);
     if (Object.keys(problems).length > 0) return;
@@ -124,7 +125,7 @@ function PasswordCard(props: { onChanged: () => void }) {
           </Banner>
         )}
         <TextField label="Current password" type="password" autoComplete="current-password" value={current} onValue={setCurrent} error={fields.currentPassword} />
-        <TextField label="New password" type="password" autoComplete="new-password" help="At least 10 characters." value={next} onValue={setNext} error={fields.newPassword} />
+        <TextField label="New password" type="password" autoComplete="new-password" help={`At least ${MIN_PASSWORD_LENGTH} characters.`} value={next} onValue={setNext} error={fields.newPassword} />
         <TextField label="New password again" type="password" autoComplete="new-password" value={again} onValue={setAgain} error={fields.again} />
         <div>
           <Button type="submit" variant="primary" loading={busy}>

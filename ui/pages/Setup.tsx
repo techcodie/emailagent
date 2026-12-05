@@ -17,6 +17,7 @@ import { DiscoverPanel } from './features/DiscoverPanel.js';
 import { ClaudeForm, CompanyForm, EmailForm, FormError, LogoField, ScheduleForm, useSaving } from './settings/forms.js';
 import { InviteLink } from './settings/Team.js';
 import './settings/settings.css';
+import { MIN_PASSWORD_LENGTH } from '../../src/auth/password-rules.js';
 
 type WizardStep = Exclude<SetupStepId, 'owner'>;
 
@@ -122,7 +123,7 @@ function OwnerForm(props: { demo: boolean; needsSetupCode: boolean; onBack: () =
         <FormError error={saving.error} />
         <TextField label="Your name" value={name} onValue={setName} autoComplete="name" required autoFocus error={saving.fields.name} />
         <TextField label="Your email address" type="email" value={email} onValue={setEmail} autoComplete="email" required error={saving.fields.email} />
-        <TextField label="Password" type="password" value={password} onValue={setPassword} autoComplete="new-password" required help="At least 12 characters. A short sentence works well." error={saving.fields.password} />
+        <TextField label="Password" type="password" value={password} onValue={setPassword} autoComplete="new-password" required help={`At least ${MIN_PASSWORD_LENGTH} characters. A short sentence works well.`} error={saving.fields.password} />
         {props.needsSetupCode && (
           <TextField
             label="Setup code"
@@ -398,7 +399,7 @@ function DoneStep(props: { state: SetupState; back?: () => void }) {
       <ul class="next-list">
         <li>
           <Icon name="check-circle" size="sm" />
-          <span>Each week, on your schedule, a draft is written for every group and waits for your OK.</span>
+          <span>Each week, on your schedule, one email is written for one of your groups (they take turns), and it waits for your OK.</span>
         </li>
         <li>
           <Icon name="check-circle" size="sm" />
