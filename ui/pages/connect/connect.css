@@ -86,6 +86,17 @@
   .consent-actions .btn { min-width: 140px; }
 }
 
+/* Links under the address, and the guide page anyone can open (one column, drawings beside the text). */
+.connect-guide-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.connect-guide-links > a { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--w-semibold); }
+.connect-guide .connect-steps { grid-template-columns: 1fr; gap: var(--s3); }
+.connect-guide .connect-step { flex-direction: row; align-items: center; }
+.connect-guide .connect-step-body { flex: 1 1 auto; min-width: 0; }
+.connect-guide .connect-step .connect-drawing { width: 168px; flex: none; order: 1; }
+.connect-guide .focus-brand h1 { font-size: var(--t5); margin: 0; }
+.connect-tech { background: var(--surface); }
+.connect-tech-steps { margin: 0; padding-left: 1.25em; display: grid; gap: var(--s2); color: var(--text-2); font-size: var(--t1); }
+
 /* Connected apps (Settings) */
 .apps-row-meta { font-size: var(--t1); color: var(--text-2); }
 
@@ -96,7 +107,7 @@
   .connect-step .connect-drawing { width: 112px; flex: none; order: 1; }
 }
 @media (max-width: 480px) {
-  .connect-step .connect-drawing { width: 84px; }
+  .connect-step .connect-drawing, .connect-guide .connect-step .connect-drawing { width: 84px; }
   .connect-step h3 { font-size: var(--t1); }
 }
 

@@ -74,5 +74,5 @@ export function AppRouter() {
   }
   const Page = route.page;
   const page = <Page key={route.pattern} params={match.params} />;
-  return route.layout === 'focus' ? <FocusLayout wide={route.pattern.startsWith('/setup') || route.pattern === '/connect/allow'}>{page}</FocusLayout> : <Shell route={route}>{page}</Shell>;
+  return route.layout === 'focus' ? <FocusLayout wide={route.pattern.startsWith('/setup') || route.pattern === '/connect/allow' || route.pattern === '/connect/guide'}>{page}</FocusLayout> : <Shell route={route}>{page}</Shell>;
 }

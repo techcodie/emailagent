@@ -8,27 +8,8 @@ import { Banner, Button, Card, CopyField, EmptyState, Icon, PageHeader, Skeleton
 import { formatRelative } from '../lib/format.js';
 import { useApi, usePoll } from '../lib/hooks.js';
 import { useCan } from '../lib/session.js';
-import { DrawingAllow, DrawingPaste, DrawingSettings } from './connect/Drawings.js';
+import { ConnectSteps, GUIDE_PATH, SendStepsButton } from './connect/steps.js';
 import './connect/connect.css';
-
-/** Worded as Claude's own menus read today (Customize → Connectors, "+ Add", "Add custom connector"). */
-const STEPS = [
-  {
-    title: 'In Claude, open Customize → Connectors',
-    text: 'Use claude.ai or the Claude desktop app. Once added, it works in the Claude phone app too.',
-    Drawing: DrawingSettings,
-  },
-  {
-    title: 'Press + Add, then Add custom connector, and paste the address',
-    text: 'Press Continue. Call it "Outreach" if you like, leave the other settings as they are, and press Add.',
-    Drawing: DrawingPaste,
-  },
-  {
-    title: 'Sign in here and press Allow',
-    text: 'Claude opens this app. Sign in if asked, check what Claude may do, and press Allow. If Claude shows a Connect button, press it first.',
-    Drawing: DrawingAllow,
-  },
-] as const;
 
 function StatusLine(props: { view: ConnectView }) {
   const { lastConnectedAt, lastClientName, apps } = props.view;
@@ -112,10 +93,21 @@ export default function Page(_props: { params: Record<string, string> }) {
       ) : (
         <div class="stack-lg connect-page">
           {data.reachable === 'local_only' && (
-            <Banner tone="attention" inline icon="globe">
-              Claude on your phone can reach this app only when it is on the internet with its own web address, for example
-              outreach.yourcompany.in. Ask the person who looks after your server to set this up; the steps are in the server
-              guide that comes with the app.
+            <Banner
+              tone="attention"
+              inline
+              icon="globe"
+              actions={
+                <>
+                  <Button size="sm" variant="quiet" href={GUIDE_PATH}>
+                    Open the guide
+                  </Button>
+                  <SendStepsButton />
+                </>
+              }
+            >
+              Claude can reach this app only when it is on the internet with its own web address, for example
+              outreach.yourcompany.in. Send the guide to whoever looks after your website: it has the steps for them too.
             </Banner>
           )}
 
@@ -125,6 +117,12 @@ export default function Page(_props: { params: Record<string, string> }) {
               <StatusLine view={data} />
               <CopyField value={data.mcpUrl} label="Connector address" />
               <p class="subtle">The address is safe to paste into Claude: nothing works until someone on your team signs in and presses Allow.</p>
+              <div class="connect-guide-links">
+                <a href={GUIDE_PATH}>
+                  <Icon name="link" size="sm" /> Step-by-step guide
+                </a>
+                <SendStepsButton quiet />
+              </div>
             </div>
           </Card>
 
@@ -132,25 +130,7 @@ export default function Page(_props: { params: Record<string, string> }) {
             <h2 id="connect-steps-title" class="visually-hidden">
               Three steps
             </h2>
-            <ol class="connect-steps">
-              {STEPS.map((step, i) => (
-                <li class="connect-step" key={step.title}>
-                  <div class="connect-step-body">
-                    <div class="connect-step-head">
-                      <span class="connect-step-num" aria-hidden="true">
-                        {i + 1}
-                      </span>
-                      <h3>
-                        <span class="visually-hidden">Step {i + 1}: </span>
-                        {step.title}
-                      </h3>
-                    </div>
-                    <p>{step.text}</p>
-                  </div>
-                  <step.Drawing />
-                </li>
-              ))}
-            </ol>
+            <ConnectSteps />
             <p class="connect-tip">
               <Icon name="info" size="sm" />
               <span>

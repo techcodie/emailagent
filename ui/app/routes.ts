@@ -7,6 +7,7 @@ import type { UiRoute } from '../../src/api/contract.js';
 import Account from '../pages/Account.js';
 import Connect from '../pages/Connect.js';
 import ConnectAllow from '../pages/ConnectAllow.js';
+import ConnectGuide from '../pages/ConnectGuide.js';
 import ContactDetail from '../pages/ContactDetail.js';
 import ContactImport from '../pages/ContactImport.js';
 import Contacts from '../pages/Contacts.js';
@@ -61,6 +62,7 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: '/settings/:section', page: Settings, title: 'Settings', layout: 'shell', nav: 'settings' },
   { pattern: '/connect', page: Connect, title: 'Connect to Claude', layout: 'shell', nav: 'connect' },
   { pattern: '/connect/allow', page: ConnectAllow, title: 'Allow Claude', layout: 'focus' },
+  { pattern: '/connect/guide', page: ConnectGuide, title: 'Connect Claude: the guide', layout: 'focus', public: true },
   { pattern: '/account', page: Account, title: 'Account', layout: 'shell', nav: 'account' },
 ];
 
